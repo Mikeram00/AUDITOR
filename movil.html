@@ -153,6 +153,10 @@
   .desglose .alm:active{border-color:var(--negro)}
   .desglose .alm.on{background:var(--negro);border-color:var(--negro);color:var(--gris-osc)}
   .desglose .alm.on b{color:var(--blanco)}
+  .desglose .alm i{display:block;font-style:normal;font-size:9px;font-weight:700;letter-spacing:0;
+    text-transform:none;margin-top:3px;color:transparent}
+  .desglose .alm.contado i{color:var(--negro)}
+  .desglose .alm.on i{color:var(--blanco)}
   .tarjeta.sin-alm .desglose .alm{border-style:dashed;border-color:var(--linea-fuerte);background:var(--blanco)}
   body.grande .desglose .alm{padding:12px 4px;font-size:10.5px}
   body.grande .desglose .alm b{font-size:24px}
@@ -565,7 +569,11 @@ const CATALOGO = {
 let EN_VIVO = false;
 
 // Cada tarjeta: {id, sku, nombre, almacen (null hasta que se toca un recuadro), almacenes {nombre: {aMano, disponible, salidas}},
-//                aMano, disponible, enSalida (del almacén elegido), contado, quien, ts, fuera, nota, foto}
+//                aMano, disponible, enSalida (del almacén elegido), contado, quien, ts, fuera, nota, foto,
+//                conteos {almacen: piezas contadas}}
+// Una tarjeta es un SKU. Se puede contar en varios almacenes dentro de la misma tarjeta: al tocar otro
+// almacén, lo contado en el anterior se queda guardado en "conteos" y se sigue contando en el nuevo.
+// Al registro y al Excel va un renglón por cada almacén contado.
 const auditoriaDia = [];
 let siguienteId = 1;
 // Última auditoría que este conteo ya guardó en el registro (para avisar si se recupera después)
@@ -577,9 +585,9 @@ const paqueteDe = sku => FAMILIAS_PAQUETE.test(sku) ? PIEZAS_POR_PAQUETE : 0;
 
 let grande = false;
 let ultimoSku = "";
-// Una tarjeta cuenta en la auditoría en cuanto tiene almacén elegido (aunque el conteo sea 0).
+// Un renglón cuenta en la auditoría en cuanto tiene almacén elegido (aunque el conteo sea 0).
 const sinContar = r => !r.almacen && !r.nota && !r.foto;
-const contadas = () => auditoriaDia.filter(r => !sinContar(r));
+const contadas = () => renglones().filter(r => !sinContar(r));
 const difiere = r => r.contado !== (r.disponible === undefined ? r.aMano : r.disponible);
 let filtro = "todos";
 let destacado = null;
@@ -600,6 +608,32 @@ const almacenesVacios = () => {
   ALMACENES.forEach(a => { o[a] = {aMano:0, disponible:0, salidas:[]}; });
   return o;
 };
+
+// ---------------------------------------------------------------
+// Conteo por almacén dentro de la misma tarjeta
+// r.almacen y r.contado son el almacén que se está contando ahora; r.conteos guarda todos.
+// ---------------------------------------------------------------
+const conteosDe = r => r.conteos || (r.conteos = {});
+function anotarConteo(r){ if (r.almacen) conteosDe(r)[r.almacen] = r.contado; }
+const otrosAlmacenes = r => Object.keys(conteosDe(r)).filter(a => a !== r.almacen);
+
+// La tarjeta se vuelve un renglón por cada almacén contado (lo que va al registro, al Excel y a los totales).
+function renglonesDe(r){
+  anotarConteo(r);
+  const c = conteosDe(r);
+  const alms = Object.keys(c);
+  if (!alms.length) return [Object.assign({}, r)];          // sin almacén: queda como está (sirve para nota o foto)
+  // El almacén actual va primero y se lleva la incidencia (nota y foto), para no repetirla en cada renglón.
+  alms.sort((a, b) => (a === r.almacen ? -1 : b === r.almacen ? 1 : 0));
+  return alms.map((a, k) => {
+    const w = (r.almacenes && r.almacenes[a]) || {aMano:0, disponible:0, salidas:[]};
+    const x = Object.assign({}, r, {almacen: a, aMano: w.aMano || 0, disponible: dispDe(w),
+                                    enSalida: salidasDe(w), contado: c[a] || 0});
+    if (k > 0){ delete x.nota; delete x.foto; delete x.fotoAncho; delete x.fotoAlto; delete x.fotoArchivo; delete x.fotoUrl; }
+    return x;
+  });
+}
+const renglones = () => auditoriaDia.reduce((a, r) => a.concat(renglonesDe(r)), []);
 
 // ---------------------------------------------------------------
 // Reloj y fecha
@@ -675,36 +709,24 @@ function elegirAlmacen(id, alm){
   const r = auditoriaDia[i];
   if (r.almacen === alm) return;                       // ya está contando ahí
 
-  // Tarjeta nueva (sin almacén) o sin conteo: solo se le asigna el almacén.
-  if (!r.almacen || r.contado === 0){
-    const primeraVez = !r.almacen;
-    aplicarAlmacen(r, alm);
-    if (primeraVez && r.contado === 0 && $("continuo").checked){
-      r.contado = r.paso || 1;                          // el escaneo que la trajo cuenta como la primera pieza
-    }
-    subirTarjeta(r);
-    beep("scan");
+  const primeraVez = !r.almacen;
+  const anterior = r.almacen, llevaba = r.contado;
+  anotarConteo(r);                                     // lo contado en el almacén anterior se queda guardado
+  aplicarAlmacen(r, alm);
+  const c = conteosDe(r);
+  r.contado = c[alm] || 0;                             // si ya había contado aquí, se retoma donde iba
+  if (primeraVez && r.contado === 0 && $("continuo").checked){
+    r.contado = r.paso || 1;                           // el escaneo que la trajo cuenta como la primera pieza
+  }
+  c[alm] = r.contado;
+  subirTarjeta(r);
+  beep("scan");
+  if (primeraVez){
     aviso(r.sku + " en " + (CODIGOS[alm] || alm), "Odoo tiene " + r.disponible + " disponibles. Cuenta aquí.");
-    pintar();
-    return;
+  } else {
+    aviso(r.sku + " ahora en " + (CODIGOS[alm] || alm),
+          (CODIGOS[anterior] || anterior) + " se queda con " + llevaba + " · aquí llevas " + r.contado + " · Odoo " + r.disponible, 3000);
   }
-
-  // Ya tiene conteo en otro almacén: se abre otra tarjeta del mismo SKU para este almacén.
-  const j = tarjetaDe(r.sku, alm);
-  if (j !== -1){
-    subirTarjeta(auditoriaDia[j]);
-    aviso(r.sku + " ya tiene tarjeta en " + (CODIGOS[alm] || alm), "Te la subí al principio");
-    pintar();
-    return;
-  }
-  const nueva = {id: siguienteId++, sku: r.sku, nombre: r.nombre, almacen: null, almacenes: r.almacenes,
-    porPaquete: r.porPaquete, paso: r.paso, metros: r.metros, aMano:0, disponible:0, enSalida:0,
-    contado:0, ts:Date.now(), fuera: r.fuera};
-  aplicarAlmacen(nueva, alm);
-  auditoriaDia.unshift(nueva);
-  destacado = nueva.id;
-  beep("nuevo");
-  aviso(r.sku + " también en " + (CODIGOS[alm] || alm), "Nueva tarjeta. La de " + (CODIGOS[r.almacen] || r.almacen) + " se queda con " + r.contado);
   pintar();
 }
 
@@ -744,6 +766,7 @@ async function registrar(skuCrudo){
       aviso(sku + " ya está en la lista", "Toca el almacén que estás contando");
     } else if ($("continuo").checked){
       r.contado += (r.paso || 1);
+      anotarConteo(r);
       beep("scan");
       aviso(r.sku + "  +" + (r.paso || 1) + " en " + (CODIGOS[r.almacen] || r.almacen),
             (r.porPaquete ? "Paquetes: " + (r.contado / r.porPaquete) + " · " : "") +
@@ -904,6 +927,7 @@ function cambiar(id, signo){
   const r = auditoriaDia[i];
   if (!r.almacen){ sinAlmacen(r); return; }
   r.contado = Math.max(0, r.contado + signo * (r.paso || 1));
+  anotarConteo(r);
   r.ts = Date.now();
   pintar();
 }
@@ -914,6 +938,7 @@ function fijar(id, valor){
   if (!r.almacen){ sinAlmacen(r); pintar(); return; }
   const n = parseInt(valor, 10);
   r.contado = isNaN(n) || n < 0 ? 0 : n;
+  anotarConteo(r);
   r.ts = Date.now();
   kpis();
   pintarPill(id);
@@ -965,14 +990,19 @@ function kpis(){
   $("kDif").textContent = dif;
   $("kpiDif").classList.toggle("marcado", dif > 0);
   $("cTodos").textContent = auditoriaDia.length;
-  $("cDif").textContent = auditoriaDia.filter(r => !sinContar(r) && difiere(r)).length;
+  $("cDif").textContent = dif;
 }
 
+// Una tarjeta tiene diferencia si alguno de sus almacenes contados no cuadra.
+const tarjetaDifiere = r => renglonesDe(r).some(x => !sinContar(x) && difiere(x));
+
 function recuadros(r){
+  const c = conteosDe(r);
   return `<div class="desglose">` + ALMACENES.map(a => {
     const w = (r.almacenes && r.almacenes[a]) || {aMano:0, disponible:0, salidas:[]};
-    return `<button class="alm ${r.almacen === a ? "on" : ""}" data-alm-sel data-id="${r.id}" data-alm="${esc(a)}"
-              title="${esc(a)}"><b>${dispDe(w)}</b>${esc(CODIGOS[a] || a)}</button>`;
+    const n = a === r.almacen ? r.contado : c[a];
+    return `<button class="alm ${r.almacen === a ? "on" : ""} ${n !== undefined ? "contado" : ""}" data-alm-sel data-id="${r.id}" data-alm="${esc(a)}"
+              title="${esc(a)}"><b>${dispDe(w)}</b>${esc(CODIGOS[a] || a)}<i>${n !== undefined ? n + " pz" : "&nbsp;"}</i></button>`;
   }).join("") + `</div>`;
 }
 
@@ -980,7 +1010,7 @@ function pintar(){
   kpis();
   respaldar();                         // cada cambio en pantalla queda respaldado en el teléfono
   const filas = filtro === "dif"
-    ? auditoriaDia.filter(r => !sinContar(r) && difiere(r))
+    ? auditoriaDia.filter(tarjetaDifiere)
     : auditoriaDia;
 
   if (!filas.length){
@@ -992,11 +1022,12 @@ function pintar(){
 
   $("lista").innerHTML = filas.map(r => {
     const conAlm = !!r.almacen;
+    const otros = conAlm ? otrosAlmacenes(r).map(a => CODIGOS[a] || a) : [];
     return `
     <div class="tarjeta ${destacado === r.id ? "flash" : ""} ${conAlm ? "" : "sin-alm"}">
       <div class="t-arriba">
         <span class="t-sku">${esc(r.sku)}</span>
-        <span class="t-alm">${conAlm ? esc(r.almacen) : "Sin almacén"}</span>
+        <span class="t-alm">${conAlm ? esc(r.almacen) + (otros.length ? " + " + esc(otros.join(" + ")) : "") : "Sin almacén"}</span>
         <span data-pill="${r.id}">${pill(r)}</span>
       </div>
       <div class="t-nombre">${esc(r.nombre)}</div>
@@ -1166,10 +1197,16 @@ $("bGuardarAlta").addEventListener("click", () => {
   if (!sku){ aviso("Falta el SKU", "Escribe la referencia interna"); return; }
   const pz = Math.max(0, parseInt($("altaPz").value, 10) || 0);
   const porPaqueteAlta = paqueteDe(sku);
-  const i = tarjetaDe(sku, altaAlmacen);
+  const i = auditoriaDia.findIndex(x => x.sku === sku);
   if (i !== -1){
-    auditoriaDia[i].contado += pz;
-    subirTarjeta(auditoriaDia[i]);
+    // Ya hay tarjeta del SKU: las piezas se suman al almacén elegido dentro de esa misma tarjeta.
+    const r = auditoriaDia[i];
+    anotarConteo(r);
+    const c = conteosDe(r);
+    c[altaAlmacen] = (c[altaAlmacen] || 0) + pz;
+    if (!r.almacen) aplicarAlmacen(r, altaAlmacen);
+    if (r.almacen === altaAlmacen) r.contado = c[altaAlmacen];
+    subirTarjeta(r);
   } else {
     const d = EN_VIVO ? null : CATALOGO[sku];
     const fila = {id: siguienteId++, sku, nombre: d ? d.nombre : "Sin nombre en Odoo", almacen:null,
@@ -1177,6 +1214,7 @@ $("bGuardarAlta").addEventListener("click", () => {
       porPaquete: porPaqueteAlta, paso: porPaqueteAlta || 1,
       aMano:0, disponible:0, enSalida:0, contado:pz, ts:Date.now(), fuera: !d};
     aplicarAlmacen(fila, altaAlmacen);
+    anotarConteo(fila);
     auditoriaDia.unshift(fila);
     destacado = fila.id;
   }
@@ -1188,7 +1226,7 @@ $("bGuardarAlta").addEventListener("click", () => {
 
 $("bReiniciar").addEventListener("click", () => abrir("mReiniciar"));
 $("bCeros").addEventListener("click", () => {
-  auditoriaDia.forEach(r => { r.contado = 0; });
+  auditoriaDia.forEach(r => { r.contado = 0; Object.keys(conteosDe(r)).forEach(a => { r.conteos[a] = 0; }); });
   cerrar("mReiniciar"); pintar(); aviso("Piezas en cero", "Los SKU siguen en la lista");
 });
 $("bVaciar").addEventListener("click", () => {
@@ -1200,13 +1238,14 @@ $("bEjemplo").addEventListener("click", () => {
   let n = 0;
   const alm = ALMACENES[0];
   Object.keys(CATALOGO).forEach((sku, k) => {
-    if (tarjetaDe(sku, alm) !== -1) return;
+    if (auditoriaDia.some(x => x.sku === sku)) return;
     const d = CATALOGO[sku];
     const fila = {id: siguienteId++, sku, nombre:d.nombre, almacen:null, almacenes:d.almacenes,
       metros: d.metros || 0, porPaquete: paqueteDe(sku), paso: paqueteDe(sku) || 1,
       aMano:0, disponible:0, enSalida:0, contado:0, ts:Date.now() - k * 1000, fuera:false};
     aplicarAlmacen(fila, alm);
     fila.contado = Math.max(0, fila.disponible - (k % 3 === 0 ? 2 : 0));
+    anotarConteo(fila);
     auditoriaDia.push(fila);
     n++;
   });
@@ -1430,6 +1469,8 @@ async function recuperarRespaldo(){
     if (!r || !r.sku) return;
     if (!r.almacenes) r.almacenes = almacenesVacios();
     if (typeof r.contado !== "number") r.contado = 0;
+    if (!r.conteos || typeof r.conteos !== "object") r.conteos = {};
+    anotarConteo(r);                                   // respaldos anteriores a los conteos por almacén
     auditoriaDia.push(r);
   });
   let mayor = Number(p.siguienteId) || 1;
@@ -1624,11 +1665,13 @@ $("guardar").addEventListener("click", async () => {
   const reales = contadas();
   if (!reales.length){ aviso("No hay nada que guardar", "Primero captura al menos un SKU"); return; }
   const quien = $("quien").value.trim() || "—";
+  auditoriaDia.forEach(r => { r.quien = quien; });
   reales.forEach(r => { r.quien = quien; });
-  // Al registro solo va lo del almacén elegido; el detalle de todos los almacenes se queda en la pantalla.
-  const renglones = reales.map(r => {
+  // Al registro va un renglón por almacén contado; el detalle de todos los almacenes se queda en la pantalla.
+  const filasRegistro = reales.map(r => {
     const copia = Object.assign({}, r);
     delete copia.almacenes;
+    delete copia.conteos;
     return copia;
   });
   const codigos = [];
@@ -1643,7 +1686,7 @@ $("guardar").addEventListener("click", async () => {
         almacenes: codigos.join(" + "),
         quien: quien,
         dispositivo: "celular",
-        renglones: renglones
+        renglones: filasRegistro
       })
     })).json();
     if (j.ok){
@@ -1665,6 +1708,7 @@ $("excel").addEventListener("click", () => {
   const reales = contadas();
   if (!reales.length){ aviso("No hay nada que bajar", "Primero captura al menos un SKU"); return; }
   const quien = $("quien").value.trim() || "—";
+  auditoriaDia.forEach(r => { r.quien = quien; });
   reales.forEach(r => { r.quien = quien; });
   $("notaExcel").textContent = "Preparando el Excel...";
   try{

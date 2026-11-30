@@ -21,7 +21,7 @@ no valida nada.
 
 ## Cómo se elige el almacén
 
-- **En el celular**: cada SKU muestra un recuadro por almacén (WH, TRANS, AMSF y ME) con su disponible. Tocas el que estás contando y ahí queda el conteo. Si tocas otro almacén en una tarjeta que ya tiene piezas, se abre otra tarjeta del mismo SKU para ese almacén.
+- **En el celular**: cada SKU muestra un recuadro por almacén (WH, TRANS, AMSF y ME) con su disponible. Tocas el que estás contando y ahí queda el conteo. Si tocas otro almacén en la misma tarjeta, lo que llevabas se queda guardado en el anterior (el recuadro muestra "12 pz") y cuentas el nuevo; puedes regresar al anterior y sigue donde lo dejaste. Al guardar o bajar el Excel sale un renglón por cada almacén contado.
 - **En la computadora**: dos modos. **Masiva** toma de golpe WH, TRANS y AMSF; **Fast** cuenta un almacén a la vez.
 
 ## Lista preparada y respaldo en el teléfono
