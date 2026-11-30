@@ -166,6 +166,11 @@
     border-radius:9px;padding:9px;font-size:10px;font-weight:700;letter-spacing:.08em;
     text-transform:uppercase;cursor:pointer;font-family:inherit}
   .incbtn.tiene{border-style:solid;border-color:var(--negro);background:var(--negro);color:var(--blanco)}
+  .borrarbtn{flex:0 0 auto;border:1px solid var(--linea-fuerte);background:var(--blanco);color:var(--gris);
+    border-radius:9px;padding:9px 11px;font-size:10px;font-weight:700;letter-spacing:.08em;
+    text-transform:uppercase;cursor:pointer;font-family:inherit}
+  .borrarbtn:active{border-color:var(--negro);color:var(--negro)}
+  .b-ancho.peligro{background:#b3261e;border-color:#b3261e;color:var(--blanco)}
   .incmini{width:46px;height:46px;border-radius:9px;object-fit:cover;border:1px solid var(--linea)}
   .paqline{display:flex;align-items:center;justify-content:space-between;gap:9px;
     background:var(--alice);border-radius:8px;padding:7px 10px;margin-bottom:9px}
@@ -486,6 +491,18 @@
         <button class="b-ancho sec" id="bCeros">Poner las piezas en cero</button>
         <button class="b-ancho" id="bVaciar">Vaciar la lista</button>
         <button class="b-ancho sec" data-cerrar="mReiniciar">Cancelar</button>
+      </div>
+    </div>
+
+    <!-- modal borrar el conteo de una tarjeta -->
+    <div class="modal oculto" id="mBorrar">
+      <div class="modal-caja">
+        <div class="modal-tit" style="margin-bottom:5px">¿Seguro que quieres borrar?</div>
+        <div class="modal-sub" id="borSku"></div>
+        <p class="nota-m" id="borDetalle"></p>
+        <button class="b-ancho sec" id="bBorrarAlm">Borrar solo este almacén</button>
+        <button class="b-ancho peligro" id="bBorrarTodo">Sí, quitar la tarjeta completa</button>
+        <button class="b-ancho sec" data-cerrar="mBorrar">Cancelar</button>
       </div>
     </div>
 
@@ -1046,6 +1063,7 @@ function pintar(){
         <button class="incbtn ${r.nota || r.foto ? "tiene" : ""}" data-inc data-id="${r.id}">
           ${r.nota || r.foto ? (r.nota ? esc(r.nota.slice(0,34)) : "Incidencia con foto") : "+ Incidencia"}
         </button>
+        <button class="borrarbtn" data-borrar data-id="${r.id}" aria-label="Borrar el conteo de este SKU">Borrar</button>
       </div>
       <div class="t-abajo">
         <div class="odoo">
@@ -1232,6 +1250,71 @@ $("bCeros").addEventListener("click", () => {
 $("bVaciar").addEventListener("click", () => {
   auditoriaDia.length = 0;
   cerrar("mReiniciar"); pintar(); aviso("Lista vacía", "Listo para empezar de nuevo");
+});
+
+// ---------------------------------------------------------------
+// Borrar el conteo de una tarjeta (siempre pide confirmación)
+// ---------------------------------------------------------------
+let borrarActual = null;      // id de la tarjeta
+
+$("lista").addEventListener("click", e => {
+  const b = e.target.closest("[data-borrar]");
+  if (!b) return;
+  abrirBorrar(b.getAttribute("data-id"));
+});
+
+function abrirBorrar(id){
+  const i = porId(id);
+  if (i === -1) return;
+  const r = auditoriaDia[i];
+  borrarActual = r.id;
+  anotarConteo(r);
+  const c = conteosDe(r);
+  const partes = Object.keys(c).map(a => (CODIGOS[a] || a) + " " + c[a] + " pz");
+  $("borSku").textContent = r.sku + " · " + r.nombre;
+  $("borDetalle").textContent = partes.length
+    ? "Llevas contado: " + partes.join(" + ") + ". Esto no se puede deshacer."
+    : "Esta tarjeta todavía no tiene conteo. Se quita de la lista.";
+  const alm = $("bBorrarAlm");
+  if (r.almacen && Object.keys(c).length > 1){
+    alm.style.display = "";
+    alm.textContent = "Borrar solo " + (CODIGOS[r.almacen] || r.almacen) + " (" + r.contado + " pz)";
+  } else {
+    alm.style.display = "none";
+  }
+  abrir("mBorrar");
+}
+
+$("bBorrarAlm").addEventListener("click", () => {
+  const i = porId(borrarActual);
+  cerrar("mBorrar");
+  if (i === -1) return;
+  const r = auditoriaDia[i];
+  const borrado = r.almacen, piezas = r.contado;
+  delete conteosDe(r)[borrado];
+  const resto = Object.keys(conteosDe(r));
+  if (resto.length){
+    aplicarAlmacen(r, resto[0]);                      // se queda en otro almacén que sí tiene conteo
+    r.contado = r.conteos[resto[0]] || 0;
+  } else {
+    r.almacen = null; r.aMano = 0; r.disponible = 0; r.enSalida = 0; r.contado = 0;
+  }
+  r.ts = Date.now();
+  destacado = r.id;
+  beep("nuevo");
+  aviso("Borrado " + (CODIGOS[borrado] || borrado) + " de " + r.sku, piezas + " piezas quitadas. Los demás almacenes siguen igual.");
+  pintar();
+});
+
+$("bBorrarTodo").addEventListener("click", () => {
+  const i = porId(borrarActual);
+  cerrar("mBorrar");
+  if (i === -1) return;
+  const r = auditoriaDia[i];
+  auditoriaDia.splice(i, 1);
+  beep("nuevo");
+  aviso(r.sku + " quitado de la lista", "Se borró su conteo completo");
+  pintar();
 });
 
 $("bEjemplo").addEventListener("click", () => {

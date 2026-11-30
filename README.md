@@ -33,6 +33,8 @@ no valida nada.
   y hay que subirla al repo para que llegue a Render.
 - **Respaldo automático**: cada cambio del conteo se guarda en el propio teléfono y se recupera
   solo al volver a abrir la app. Se borra al vaciar la lista desde Reiniciar.
+- **Borrar** (botón en cada tarjeta): quita el conteo de ese SKU. Siempre pregunta antes y muestra
+  lo que llevas contado; puedes borrar solo el almacén que estás contando o quitar la tarjeta completa.
 
 ## Dos formas de correrlo
 
