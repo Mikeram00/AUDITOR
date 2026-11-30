@@ -119,6 +119,9 @@
 
   .ayuda-alm{margin-top:11px;font-size:11px;color:var(--gris);line-height:1.4}
   .filtros{display:flex;gap:6px;margin-top:12px}
+  /* Estado del respaldo automático del conteo en este teléfono */
+  .respaldo{margin-top:9px;font-size:9.5px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--gris)}
+  .respaldo.mal{color:var(--negro);font-weight:700}
 
   /* ---------- Lista de conteo ---------- */
   .lista{flex:1;overflow-y:auto;padding:12px 14px 112px;scrollbar-width:none}
@@ -137,6 +140,9 @@
   .pill.falta{background:var(--negro);color:var(--blanco)}
   .pill.nuevo{background:var(--blanco);color:var(--gris);border:1px dashed var(--linea-fuerte)}
   .t-nombre{font-size:12px;font-weight:400;line-height:1.35;margin-bottom:10px}
+  /* Nota que viene de la lista preparada (remisión, kit, orden) */
+  .t-lista{font-size:10.5px;font-weight:500;color:var(--gris);line-height:1.35;margin:-6px 0 10px}
+  .t-lista b{font-weight:700;color:var(--negro)}
   /* Recuadros de almacén: uno por almacén, se toca el que se está contando */
   .desglose{display:flex;gap:6px;margin-bottom:10px}
   .desglose .alm{flex:1;min-width:0;background:var(--alice);border:1px solid var(--alice);border-radius:9px;
@@ -275,6 +281,7 @@
     .chip{padding:6px 11px}
     .continuo{margin-top:9px}
     .filtros{margin-top:9px}
+    .respaldo{margin-top:6px}
     .lista{padding:9px 13px 96px}
     .pie{padding:10px 13px 7px}
     .b-cerrar{padding:11px 14px}
@@ -349,6 +356,7 @@
           <span>Cada escaneo suma +1</span>
         </label>
         <button class="b-mini" id="bGrande">Botones grandes</button>
+        <button class="b-mini" id="bLista" title="Trae los SKU preparados para esta auditoría">Cargar lista</button>
         <button class="b-mini" id="bEjemplo">Cargar ejemplo</button>
       </div>
 
@@ -358,6 +366,7 @@
         <button class="chip on" id="fTodos">Todos (<span id="cTodos">0</span>)</button>
         <button class="chip" id="fDif">Con diferencia (<span id="cDif">0</span>)</button>
       </div>
+      <div class="respaldo" id="respaldo">Respaldo automático en este teléfono</div>
     </div>
 
     <!-- lista -->
@@ -559,6 +568,8 @@ let EN_VIVO = false;
 //                aMano, disponible, enSalida (del almacén elegido), contado, quien, ts, fuera, nota, foto}
 const auditoriaDia = [];
 let siguienteId = 1;
+// Última auditoría que este conteo ya guardó en el registro (para avisar si se recupera después)
+let ultimoRegistro = null;
 // SKU que vienen en paquete y cuántas piezas trae cada paquete
 const FAMILIAS_PAQUETE = /TAPFOM|YOG/i;
 const PIEZAS_POR_PAQUETE = 20;
@@ -629,12 +640,12 @@ function beep(tipo){
   } catch(e){}
 }
 
-function aviso(t, s){
+function aviso(t, s, ms){
   $("toastT").textContent = t;
   $("toastS").textContent = s || "";
   $("toast").classList.add("ver");
   clearTimeout(tToast);
-  tToast = setTimeout(() => $("toast").classList.remove("ver"), 2200);
+  tToast = setTimeout(() => $("toast").classList.remove("ver"), ms || 2200);
 }
 
 // ---------------------------------------------------------------
@@ -752,7 +763,7 @@ async function registrar(skuCrudo){
     try{
       const j = await (await fetch("/api/sku?sku=" + encodeURIComponent(sku))).json();
       if (j.ok){
-        d = {nombre:j.nombre, metros:j.metros || 0, almacenes:j.almacenes};
+        d = {nombre:j.nombre, metros:j.metros || 0, almacenes:j.almacenes, kit:j.kit || ""};
       } else {
         beep("nuevo");
         aviso(sku, j.error || "Odoo no encontró ese SKU");
@@ -782,12 +793,12 @@ async function registrar(skuCrudo){
   const fila = {id: siguienteId++, sku, nombre:d.nombre, almacen:null, almacenes: d.almacenes || almacenesVacios(),
     porPaquete, paso: porPaquete || 1,
     aMano:0, disponible:0, enSalida:0,
-    metros: d.metros || 0,
+    metros: d.metros || 0, kitNota: d.kit || "",
     contado:0, ts:Date.now(), fuera:false};
   auditoriaDia.unshift(fila);
   destacado = fila.id;
   beep("nuevo");
-  aviso(sku, d.nombre + " · toca el almacén que estás contando");
+  aviso(sku, (d.kit ? "Es kit: se cuenta por sus piezas · " : "") + d.nombre + " · toca el almacén que estás contando", d.kit ? 4000 : undefined);
   pintar();
 }
 
@@ -906,6 +917,7 @@ function fijar(id, valor){
   r.ts = Date.now();
   kpis();
   pintarPill(id);
+  respaldar();
 }
 
 $("lista").addEventListener("click", e => {
@@ -966,6 +978,7 @@ function recuadros(r){
 
 function pintar(){
   kpis();
+  respaldar();                         // cada cambio en pantalla queda respaldado en el teléfono
   const filas = filtro === "dif"
     ? auditoriaDia.filter(r => !sinContar(r) && difiere(r))
     : auditoriaDia;
@@ -987,6 +1000,8 @@ function pintar(){
         <span data-pill="${r.id}">${pill(r)}</span>
       </div>
       <div class="t-nombre">${esc(r.nombre)}</div>
+      ${r.listaNota ? `<div class="t-lista">${r.listaOrden ? "<b>#" + r.listaOrden + "</b> · " : ""}${esc(r.listaNota)}</div>` : ""}
+      ${r.kitNota ? `<div class="t-lista"><b>Kit</b> · ${esc(r.kitNota.replace(/^Kit:\s*/, ""))}. La existencia sale de sus piezas.</div>` : ""}
       ${recuadros(r)}
       ${r.porPaquete && conAlm ? `
       <div class="paqline">
@@ -1200,6 +1215,88 @@ $("bEjemplo").addEventListener("click", () => {
   pintar();
 });
 
+// ---------------------------------------------------------------
+// Lista preparada: SKU que ya vienen listos para esta auditoría
+// (archivo lista_auditoria.json en el servidor, ruta /api/lista)
+// ---------------------------------------------------------------
+let cargandoLista = false;
+
+async function cargarLista(){
+  if (cargandoLista) return;
+  cargandoLista = true;
+  const boton = $("bLista");
+  boton.textContent = "Cargando...";
+  try{
+    let lista = null;
+    try{
+      const j = await (await fetch("/api/lista")).json();
+      if (!j.ok){ aviso("No hay lista preparada", j.error || ""); return; }
+      lista = j.lista;
+    } catch(e){
+      aviso("No pude traer la lista", "Revisa tu internet e intenta de nuevo");
+      return;
+    }
+    const items = (lista && lista.skus) || [];
+    if (!items.length){ aviso("La lista está vacía", ""); return; }
+
+    // 1) Las tarjetas entran de inmediato, en el orden de la lista, sin almacén elegido.
+    const nuevas = [];
+    items.forEach((it, k) => {
+      const sku = String(it.sku || "").trim().toUpperCase();
+      if (!sku) return;
+      const ya = auditoriaDia.find(x => x.sku === sku);
+      if (ya){
+        if (!ya.listaNota && it.nota) ya.listaNota = it.nota;
+        if (!ya.listaOrden) ya.listaOrden = it.orden || (k + 1);
+        return;
+      }
+      const d = EN_VIVO ? null : CATALOGO[sku];
+      const porPaquete = paqueteDe(sku);
+      const fila = {id: siguienteId++, sku, nombre: it.nombre || (d ? d.nombre : "Consultando Odoo..."),
+        almacen:null, almacenes: d ? d.almacenes : almacenesVacios(),
+        porPaquete, paso: porPaquete || 1, metros: (d && d.metros) || 0,
+        aMano:0, disponible:0, enSalida:0, contado:0, ts: Date.now() - k, fuera:false,
+        listaNota: it.nota || "", listaOrden: it.orden || (k + 1), listaPendiente: EN_VIVO};
+      auditoriaDia.push(fila);
+      nuevas.push(fila);
+    });
+    pintar();
+    beep("nuevo");
+    aviso((lista.nombre || "Lista cargada"), nuevas.length + " SKU nuevos · " + items.length + " en la lista", 3500);
+
+    // 2) Con Odoo en vivo, cada tarjeta se completa con su stock, una por una.
+    if (EN_VIVO && nuevas.length){
+      let n = 0;
+      for (const r of nuevas){
+        n++;
+        boton.textContent = "Odoo " + n + "/" + nuevas.length;
+        try{
+          const j = await (await fetch("/api/sku?sku=" + encodeURIComponent(r.sku))).json();
+          if (j.ok){
+            r.nombre = j.nombre || r.nombre;
+            r.metros = j.metros || 0;
+            r.almacenes = j.almacenes || r.almacenes;
+            r.kitNota = j.kit || "";
+            r.fuera = false;
+          } else {
+            r.nombre = r.nombre === "Consultando Odoo..." ? "Sin nombre en Odoo" : r.nombre;
+            r.fuera = true;
+          }
+        } catch(e){
+          r.nombre = r.nombre === "Consultando Odoo..." ? "Odoo no contestó; vuelve a cargar la lista" : r.nombre;
+        }
+        r.listaPendiente = false;
+        if (n % 5 === 0 || n === nuevas.length) pintar();
+      }
+      aviso("Lista completa", nuevas.length + " SKU con stock de Odoo. Toca el almacén en cada uno al contar.", 3500);
+    }
+  } finally {
+    cargandoLista = false;
+    boton.textContent = "Cargar lista";
+  }
+}
+$("bLista").addEventListener("click", cargarLista);
+
 $("bCerrar").addEventListener("click", () => {
   const reales = contadas();
   const pz = reales.reduce((a,r) => a + r.contado, 0);
@@ -1214,9 +1311,160 @@ $("bCerrar").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------
+// Respaldo automático del conteo en el teléfono
+// ---------------------------------------------------------------
+// Cada cambio en la lista se guarda en el propio teléfono (IndexedDB; si no se
+// puede, localStorage). Si la app se cierra, el teléfono se apaga o Safari
+// recarga la página, al volver a abrir se recupera el conteo tal como estaba.
+// El respaldo se borra solo cuando Miguel vacía la lista desde "Reiniciar".
+const RESPALDO_BD = "auditor", RESPALDO_TABLA = "respaldo", RESPALDO_CLAVE = "conteo";
+let respaldoListo = false;         // hasta que no se intente recuperar, no se escribe nada
+let respaldoPendiente = false;
+let tRespaldo = null;
+
+function abrirBD(){
+  return new Promise((res, rej) => {
+    if (!("indexedDB" in window)) return rej(new Error("sin IndexedDB"));
+    let p;
+    try{ p = indexedDB.open(RESPALDO_BD, 1); } catch(e){ return rej(e); }
+    p.onupgradeneeded = () => p.result.createObjectStore(RESPALDO_TABLA);
+    p.onsuccess = () => res(p.result);
+    p.onerror = () => rej(p.error || new Error("no abrió IndexedDB"));
+    p.onblocked = () => rej(new Error("IndexedDB bloqueada"));
+  });
+}
+async function bdEscribir(valor){
+  const db = await abrirBD();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(RESPALDO_TABLA, "readwrite");
+    tx.objectStore(RESPALDO_TABLA).put(valor, RESPALDO_CLAVE);
+    tx.oncomplete = () => { db.close(); res(); };
+    tx.onerror = () => { db.close(); rej(tx.error || new Error("no escribió")); };
+    tx.onabort = () => { db.close(); rej(tx.error || new Error("se canceló")); };
+  });
+}
+async function bdLeer(){
+  const db = await abrirBD();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(RESPALDO_TABLA, "readonly");
+    const pet = tx.objectStore(RESPALDO_TABLA).get(RESPALDO_CLAVE);
+    pet.onsuccess = () => { db.close(); res(pet.result || null); };
+    pet.onerror = () => { db.close(); rej(pet.error || new Error("no leyó")); };
+  });
+}
+
+function horaCorta(ts){
+  const d = new Date(ts);
+  return String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
+}
+function fechaDe(iso){
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "otro día";
+  const d = new Date(iso + "T12:00:00");
+  return d.getDate() + " de " + MESES[d.getMonth()];
+}
+function pintarRespaldo(texto, mal){
+  const el = $("respaldo");
+  if (!el) return;
+  el.textContent = texto;
+  el.classList.toggle("mal", !!mal);
+}
+
+function paqueteRespaldo(sinFotos){
+  const renglones = JSON.parse(JSON.stringify(auditoriaDia));
+  if (sinFotos) renglones.forEach(r => { delete r.foto; });
+  return {version: 1, fecha: hoy, guardado: Date.now(), siguienteId, ultimoRegistro,
+          sinFotos: !!sinFotos, renglones};
+}
+
+// Se llama en cada cambio. Junta los cambios de unos milisegundos y escribe una sola vez.
+function respaldar(){
+  if (!respaldoListo) return;
+  respaldoPendiente = true;
+  clearTimeout(tRespaldo);
+  tRespaldo = setTimeout(respaldarAhora, 150);
+}
+
+async function respaldarAhora(){
+  if (!respaldoListo || !respaldoPendiente) return;
+  respaldoPendiente = false;
+  clearTimeout(tRespaldo);
+  const vacio = auditoriaDia.length === 0;
+  const ahora = Date.now();
+  try{
+    await bdEscribir(paqueteRespaldo(false));
+    try{ localStorage.removeItem(RESPALDO_CLAVE); } catch(e){}      // ya no hace falta la copia chica
+  } catch(e1){
+    // Sin IndexedDB: localStorage. Si no caben las fotos, se respaldan los números sin fotos.
+    try{
+      localStorage.setItem(RESPALDO_CLAVE, JSON.stringify(paqueteRespaldo(false)));
+    } catch(e2){
+      try{
+        localStorage.setItem(RESPALDO_CLAVE, JSON.stringify(paqueteRespaldo(true)));
+        pintarRespaldo("Respaldado sin fotos " + horaCorta(ahora) + " (poco espacio)", true);
+        return;
+      } catch(e3){
+        pintarRespaldo("No pude respaldar el conteo en este teléfono", true);
+        return;
+      }
+    }
+  }
+  pintarRespaldo(vacio ? "Respaldo automático en este teléfono"
+                       : "Respaldado en este teléfono " + horaCorta(ahora));
+}
+
+// Si la app se va al fondo o se cierra, se escribe lo que haya pendiente sin esperar.
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") respaldarAhora(); });
+window.addEventListener("pagehide", respaldarAhora);
+
+async function recuperarRespaldo(){
+  let p = null;
+  try{ p = await bdLeer(); } catch(e){}
+  if (!p){
+    try{ const s = localStorage.getItem(RESPALDO_CLAVE); if (s) p = JSON.parse(s); } catch(e){}
+  }
+  respaldoListo = true;
+  if (!p || !Array.isArray(p.renglones) || !p.renglones.length) return;
+
+  auditoriaDia.length = 0;
+  p.renglones.forEach(r => {
+    if (!r || !r.sku) return;
+    if (!r.almacenes) r.almacenes = almacenesVacios();
+    if (typeof r.contado !== "number") r.contado = 0;
+    auditoriaDia.push(r);
+  });
+  let mayor = Number(p.siguienteId) || 1;
+  auditoriaDia.forEach(r => { if (Number(r.id) >= mayor) mayor = Number(r.id) + 1; });
+  siguienteId = mayor;
+  ultimoRegistro = p.ultimoRegistro || null;
+  pintar();
+
+  const n = auditoriaDia.length;
+  const cuando = p.fecha === hoy ? "" : " del " + fechaDe(p.fecha);
+  let detalle = n + " SKU seguían en este teléfono";
+  if (p.sinFotos) detalle += " (las fotos no cupieron en el respaldo)";
+  if (ultimoRegistro && ultimoRegistro.nombre){
+    detalle = "Ojo: este conteo ya se guardó como " + ultimoRegistro.nombre +
+              ". Si vas a contar otra cosa, usa Reiniciar y vacía la lista.";
+  } else if (cuando){
+    detalle += ". Si ya no sirve, usa Reiniciar y vacía la lista.";
+  }
+  beep("nuevo");
+  aviso("Conteo recuperado" + cuando, detalle, 6000);
+}
+
+// ---------------------------------------------------------------
 // Arranque
 // ---------------------------------------------------------------
+reloj(); setInterval(reloj, 20000);
+$("cabFecha").textContent = "Control Interno · " + fechaLarga();
+try{ grande = localStorage.getItem("auditor_grande") === "1"; } catch(e){}
+pintarAltaAlm();
+pintarGrande();
+pintar();
+
 (async () => {
+  // Primero lo que ya estaba en el teléfono, luego se pregunta si Odoo está en vivo.
+  try{ await recuperarRespaldo(); } catch(e){ respaldoListo = true; }
   try{
     const j = await (await fetch("/api/estado")).json();
     if (j && j.ok){
@@ -1224,16 +1472,9 @@ $("bCerrar").addEventListener("click", () => {
       $("cabFecha").textContent = "Odoo en vivo · solo lectura";
       $("bEjemplo").style.display = "none";   // con Odoo en vivo no hay datos de ejemplo
       $("bEscanear").title = "Busca el SKU en Odoo";
-      if (auditoriaDia.length){ auditoriaDia.length = 0; pintar(); }
     }
   } catch(e){ /* sin programa: datos de ejemplo */ }
 })();
-reloj(); setInterval(reloj, 20000);
-$("cabFecha").textContent = "Control Interno · " + fechaLarga();
-try{ grande = localStorage.getItem("auditor_grande") === "1"; } catch(e){}
-pintarAltaAlm();
-pintarGrande();
-pintar();
 
 const ENC = new TextEncoder();
 const TABLA_CRC = (() => {
@@ -1408,6 +1649,8 @@ $("guardar").addEventListener("click", async () => {
     if (j.ok){
       $("notaExcel").textContent = "Guardada como " + (j.nombre || "") + ". " +
         (j.sheets && j.sheets.ok ? "Subida al Sheets." : "No subió al Sheets; revisa la conexión del Sheets en el servidor.");
+      ultimoRegistro = {nombre: j.nombre || "", guardado: j.guardado || "", renglones: reales.length};
+      respaldar();
       cerrar("mResumen");
       aviso(j.nombre || "Auditoría guardada", j.sheets && j.sheets.ok ? "Ya está en el registro y en el Sheets" : "Ya está en el registro");
     } else {

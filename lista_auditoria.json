@@ -1,0 +1,392 @@
+{
+  "nombre": "Auditoría TikTok · remisión duplicada",
+  "fecha": "2026-11-30",
+  "almacen": "Almacén General",
+  "orden": "de mayor a menor piezas a la mano en WH",
+  "skus": [
+    {
+      "sku": "MUK-TAPYOG10MM-NEG",
+      "nombre": "Tapete de Yoga China (Negro)",
+      "nota": "10 pz en las remisiones (en las dos)",
+      "orden": 1
+    },
+    {
+      "sku": "MUK-TAPFOM8MM-NEG",
+      "nombre": "Tapete de Yoga Foamy 8mm (Negro)",
+      "nota": "49 pz en las remisiones (en las dos)",
+      "orden": 2
+    },
+    {
+      "sku": "MUK-TAPYOG10MM-ROP",
+      "nombre": "Tapete de Yoga China (Rosa Pastel)",
+      "nota": "10 pz en las remisiones (en las dos)",
+      "orden": 3
+    },
+    {
+      "sku": "MUK-TAPYOG10MM-AZC",
+      "nombre": "Tapete de Yoga China (Azul Claro)",
+      "nota": "3 pz en las remisiones",
+      "orden": 4
+    },
+    {
+      "sku": "MUK-TAPFOM8MM-ROP",
+      "nombre": "Tapete de Yoga Foamy 8mm (Rosa Pastel)",
+      "nota": "62 pz en las remisiones (en las dos)",
+      "orden": 5
+    },
+    {
+      "sku": "MUK-BLOYOG-AZR",
+      "nombre": "Bloque de Foamy China (Azul Rey)",
+      "nota": "1 pz en las remisiones · Kit MUK-BLOYOG-AZRKIT2 · 1 kits en las remisiones",
+      "orden": 6
+    },
+    {
+      "sku": "MUK-BLOYOG-ROP",
+      "nombre": "Bloque de Foamy China (Rosa Pastel)",
+      "nota": "1 pz en las remisiones · Kit MUK-BLOYOG-ROPKIT2 · 3 kits en las remisiones",
+      "orden": 7
+    },
+    {
+      "sku": "MUK-BLOYOG-NEG",
+      "nombre": "Bloque de Foamy China (Negro)",
+      "nota": "1 pz en las remisiones · Kit MUK-BLOYOG-NEGKIT2 · 5 kits en las remisiones",
+      "orden": 8
+    },
+    {
+      "sku": "MUK-TAPFOM8MM-AZP",
+      "nombre": "Tapete de Yoga Foamy 8mm (Azul Pastel)",
+      "nota": "10 pz en las remisiones (en las dos)",
+      "orden": 9
+    },
+    {
+      "sku": "MUK-YOGNEG4MM",
+      "nombre": "Tapete de Yoga  (Negro)",
+      "nota": "18 pz en las remisiones (en las dos)",
+      "orden": 10
+    },
+    {
+      "sku": "MUK-BLOYOG-MOR",
+      "nombre": "",
+      "nota": "Kit MUK-BLOYOG-MORKIT2 · 3 kits en las remisiones",
+      "orden": 11
+    },
+    {
+      "sku": "MUK-MANPAR-5LB-1PZ",
+      "nombre": "",
+      "nota": "Kit MUK-MANPAR-5LB · 2 kits en las remisiones",
+      "orden": 12
+    },
+    {
+      "sku": "MUK-YOGLIL4MM",
+      "nombre": "Tapete de Yoga  (Lila)",
+      "nota": "8 pz en las remisiones (en las dos)",
+      "orden": 13
+    },
+    {
+      "sku": "MUK-YOGMOR4MM",
+      "nombre": "Tapete de Yoga  (Morado)",
+      "nota": "6 pz en las remisiones (en las dos)",
+      "orden": 14
+    },
+    {
+      "sku": "VIN-JAZNEG140-1M",
+      "nombre": "Jazz  (Negro, 1M)",
+      "nota": "2 pz en las remisiones",
+      "orden": 15
+    },
+    {
+      "sku": "MUK-TAPFOM8MM-MOR",
+      "nombre": "Tapete de Yoga Foamy 8mm (Morado)",
+      "nota": "16 pz en las remisiones (en las dos)",
+      "orden": 16
+    },
+    {
+      "sku": "MUK-YOGAZM4MM",
+      "nombre": "Tapete de Yoga  (Azul Marino)",
+      "nota": "4 pz en las remisiones (en las dos)",
+      "orden": 17
+    },
+    {
+      "sku": "MUK-YOGAZU4MM",
+      "nombre": "Tapete de Yoga  (Azul)",
+      "nota": "6 pz en las remisiones (en las dos)",
+      "orden": 18
+    },
+    {
+      "sku": "MUK-YOGFUC4MM",
+      "nombre": "Tapete de Yoga  (Fucsia)",
+      "nota": "9 pz en las remisiones (en las dos)",
+      "orden": 19
+    },
+    {
+      "sku": "MUK-CUERDA-NEG",
+      "nombre": "Cuerda Para Saltar",
+      "nota": "1 pz en las remisiones",
+      "orden": 20
+    },
+    {
+      "sku": "MUK-AZONEG6KG",
+      "nombre": "Balón de Azote (6Kg)",
+      "nota": "2 pz en las remisiones",
+      "orden": 21
+    },
+    {
+      "sku": "MUK-AZONEG5KG",
+      "nombre": "Balón de Azote (5Kg)",
+      "nota": "1 pz en las remisiones",
+      "orden": 22
+    },
+    {
+      "sku": "VIN-JAZCHO140-1M",
+      "nombre": "Jazz  (Chocolate, 1M)",
+      "nota": "1 pz en las remisiones",
+      "orden": 23
+    },
+    {
+      "sku": "MUK-AZONEG10KG",
+      "nombre": "Balón de Azote (10Kg)",
+      "nota": "2 pz en las remisiones",
+      "orden": 24
+    },
+    {
+      "sku": "MUK-TAPFOM8MM-ROS",
+      "nombre": "Tapete de Yoga Foamy 8mm (Rosa)",
+      "nota": "82 pz en las remisiones (en las dos)",
+      "orden": 25
+    },
+    {
+      "sku": "MUK-BOXNEG-120M",
+      "nombre": "Costal para Box 1.20",
+      "nota": "1 pz en las remisiones",
+      "orden": 26
+    },
+    {
+      "sku": "MUK-AZONEG3KG",
+      "nombre": "Balón de Azote (3Kg)",
+      "nota": "1 pz en las remisiones",
+      "orden": 27
+    },
+    {
+      "sku": "MUK-SETDUM-20KG",
+      "nombre": "Set de Mancuerna (20Kg)",
+      "nota": "3 pz en las remisiones (en las dos)",
+      "orden": 28
+    },
+    {
+      "sku": "MUK-TAPFOM4MM-AZC",
+      "nombre": "Tapete de Yoga Foamy (Azul Claro)",
+      "nota": "8 pz en las remisiones (en las dos)",
+      "orden": 29
+    },
+    {
+      "sku": "MUK-MANPAR-10LB-1PZ",
+      "nombre": "",
+      "nota": "Kit MUK-MANPAR-10LB · 2 kits en las remisiones",
+      "orden": 30
+    },
+    {
+      "sku": "MUK-TAPFOM4MM-ROP",
+      "nombre": "Tapete de Yoga Foamy (Rosa Pastel)",
+      "nota": "29 pz en las remisiones (en las dos)",
+      "orden": 31
+    },
+    {
+      "sku": "CER-LAVCIR-GRI",
+      "nombre": "Funda para Lavadora Circular (Gris)",
+      "nota": "1 pz en las remisiones",
+      "orden": 32
+    },
+    {
+      "sku": "VIN-PISOPVC-OCR",
+      "nombre": "Piso PVC Adhesivo (Ocre)",
+      "nota": "25 pz en las remisiones",
+      "orden": 33
+    },
+    {
+      "sku": "MUK-COSNEG-5KG",
+      "nombre": "Costal Arenero (5Kg)",
+      "nota": "3 pz en las remisiones",
+      "orden": 34
+    },
+    {
+      "sku": "VIN-PISOPVC-GRI",
+      "nombre": "Piso PVC Adhesivo (Gris)",
+      "nota": "26 pz en las remisiones (en las dos)",
+      "orden": 35
+    },
+    {
+      "sku": "MUK-YOGUVA4MM",
+      "nombre": "Tapete de Yoga  (Uva)",
+      "nota": "5 pz en las remisiones",
+      "orden": 36
+    },
+    {
+      "sku": "CER-LEXROJ",
+      "nombre": "Mandil Impermeable",
+      "nota": "1 pz en las remisiones",
+      "orden": 37
+    },
+    {
+      "sku": "VIN-PISOPVC-NAT",
+      "nombre": "Piso PVC Adhesivo (Natural)",
+      "nota": "28 pz en las remisiones (en las dos)",
+      "orden": 38
+    },
+    {
+      "sku": "VIN-PISOPVC-CAO",
+      "nombre": "Piso PVC Adhesivo (Caoba)",
+      "nota": "25 pz en las remisiones",
+      "orden": 39
+    },
+    {
+      "sku": "MUK-TAPFOM8MM-LIP",
+      "nombre": "Tapete de Yoga Foamy 8mm (Lila Pastel)",
+      "nota": "8 pz en las remisiones (en las dos)",
+      "orden": 40
+    },
+    {
+      "sku": "VIN-ESPNEG200-5M",
+      "nombre": "Piso Espiga 2M (Negro, 5M)",
+      "nota": "1 pz en las remisiones",
+      "orden": 41
+    },
+    {
+      "sku": "CER-LAVCIR-NEG",
+      "nombre": "Funda para Lavadora Circular (Negro)",
+      "nota": "1 pz en las remisiones",
+      "orden": 42
+    },
+    {
+      "sku": "MUK-POL1KG-ROS",
+      "nombre": "",
+      "nota": "Kit MUK-POL1KG-ROSKIT2 · 1 kits en las remisiones",
+      "orden": 43
+    },
+    {
+      "sku": "VIN-PISOPVC-CAF",
+      "nombre": "Piso PVC Adhesivo (Café Claro)",
+      "nota": "21 pz en las remisiones (en las dos)",
+      "orden": 44
+    },
+    {
+      "sku": "MUK-COSNEG-10KG",
+      "nombre": "Costal Arenero (10Kg)",
+      "nota": "8 pz en las remisiones (en las dos)",
+      "orden": 45
+    },
+    {
+      "sku": "MUK-TAPFOM4MM-NEG",
+      "nombre": "Tapete de Yoga Foamy (Negro)",
+      "nota": "34 pz en las remisiones (en las dos)",
+      "orden": 46
+    },
+    {
+      "sku": "MUK-BALAZO-6KG",
+      "nombre": "Balón de Azote  (6 Kg)",
+      "nota": "1 pz en las remisiones",
+      "orden": 47
+    },
+    {
+      "sku": "VIN-JAZCHO140-5M",
+      "nombre": "Jazz  (Chocolate, 5M)",
+      "nota": "2 pz en las remisiones",
+      "orden": 48
+    },
+    {
+      "sku": "VIN-ESPGRI140-3M",
+      "nombre": "Piso Espiga 1.40M (Gris, 3M)",
+      "nota": "1 pz en las remisiones",
+      "orden": 49
+    },
+    {
+      "sku": "VIN-ESPNEG160-1M",
+      "nombre": "Piso Espiga  (Negro, 1M)",
+      "nota": "5 pz en las remisiones (en las dos)",
+      "orden": 50
+    },
+    {
+      "sku": "VIN-TEXNEG160-1M",
+      "nombre": "Piso Tachon 1.60m (Negro, 1M)",
+      "nota": "1 pz en las remisiones",
+      "orden": 51
+    },
+    {
+      "sku": "VIN-JAZCHO140-3M",
+      "nombre": "Jazz  (Chocolate, 3M)",
+      "nota": "2 pz en las remisiones",
+      "orden": 52
+    },
+    {
+      "sku": "MUK-TAPFOM8MM-AZR",
+      "nombre": "Tapete de Yoga Foamy 8mm (Azul Rey)",
+      "nota": "8 pz en las remisiones (en las dos)",
+      "orden": 53
+    },
+    {
+      "sku": "VIN-JAZGRI140-5M",
+      "nombre": "Jazz  (Gris, 5M)",
+      "nota": "1 pz en las remisiones",
+      "orden": 54
+    },
+    {
+      "sku": "MUK-TAPFOM8MM-GRC",
+      "nombre": "Tapete de Yoga Foamy 8mm (Gris Claro)",
+      "nota": "5 pz en las remisiones",
+      "orden": 55
+    },
+    {
+      "sku": "MUK-POL2KG-ROS",
+      "nombre": "",
+      "nota": "Kit MUK-POL2KG-ROSKIT2 · 2 kits en las remisiones",
+      "orden": 56
+    },
+    {
+      "sku": "VIN-ESPGRI160-2M",
+      "nombre": "Piso Espiga  (Gris, 2M)",
+      "nota": "2 pz en las remisiones",
+      "orden": 57
+    },
+    {
+      "sku": "VIN-JAZNEG140-3M",
+      "nombre": "Jazz  (Negro, 3M)",
+      "nota": "2 pz en las remisiones (en las dos)",
+      "orden": 58
+    },
+    {
+      "sku": "MUK-TAPFOM4MM-AZR",
+      "nombre": "Tapete de Yoga Foamy (Azul Rey)",
+      "nota": "4 pz en las remisiones (en las dos)",
+      "orden": 59
+    },
+    {
+      "sku": "MUK-TAPFOM4MM-MOR",
+      "nombre": "Tapete de Yoga Foamy (Morado)",
+      "nota": "7 pz en las remisiones (en las dos)",
+      "orden": 60
+    },
+    {
+      "sku": "MUK-TAPFOM4MM-ROS",
+      "nombre": "Tapete de Yoga Foamy (Rosa)",
+      "nota": "4 pz en las remisiones",
+      "orden": 61
+    },
+    {
+      "sku": "MUK-MANPAR-15LB-1PZ",
+      "nombre": "Par de Mancuerna Hexagona (15Lbs)",
+      "nota": "2 pz en las remisiones",
+      "orden": 62
+    },
+    {
+      "sku": "VIN-ESPNEG140-1M",
+      "nombre": "Piso Espiga 1.40M (Negro, 1M)",
+      "nota": "1 pz en las remisiones",
+      "orden": 63
+    },
+    {
+      "sku": "VIN-ESPNEG140-3M",
+      "nombre": "Piso Espiga 1.40M (Negro, 3M)",
+      "nota": "2 pz en las remisiones",
+      "orden": 64
+    }
+  ]
+}

@@ -24,6 +24,16 @@ no valida nada.
 - **En el celular**: cada SKU muestra un recuadro por almacén (WH, TRANS, AMSF y ME) con su disponible. Tocas el que estás contando y ahí queda el conteo. Si tocas otro almacén en una tarjeta que ya tiene piezas, se abre otra tarjeta del mismo SKU para ese almacén.
 - **En la computadora**: dos modos. **Masiva** toma de golpe WH, TRANS y AMSF; **Fast** cuenta un almacén a la vez.
 
+## Lista preparada y respaldo en el teléfono
+
+- **Cargar lista** (vista de celular): trae los SKU que Control Interno dejó preparados en
+  `lista_auditoria.json` (junto al programa), en el orden de la lista y con su nota (piezas en
+  la remisión, kit, etc.). Las tarjetas entran sin almacén; se toca el almacén al contar.
+  La lista se genera desde `Claude-Miguel\Auditoria TikTok duplicada\existencias_wh_solo_lectura.py --lista`
+  y hay que subirla al repo para que llegue a Render.
+- **Respaldo automático**: cada cambio del conteo se guarda en el propio teléfono y se recupera
+  solo al volver a abrir la app. Se borra al vaciar la lista desde Reiniciar.
+
 ## Dos formas de correrlo
 
 ### 1. En la computadora (oficina)

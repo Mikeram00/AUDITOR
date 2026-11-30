@@ -219,6 +219,62 @@ def buscar_sku(texto):
     return fuera[:12]
 
 
+# ---------------------------------------------------------------- kits
+# Un kit (KIT2, par, set) tiene su propio SKU en Odoo pero no tiene piezas propias:
+# su existencia sale de las piezas que lo componen (lista de materiales tipo "phantom").
+# Regla de Odoo: existencia del kit = MENOR de (existencia de la pieza / piezas por kit), hacia abajo.
+def receta_kit(prod, prof=0):
+    """{sku_pieza: {"id", "nombre", "porKit"}} si el producto es kit; {} si no lo es."""
+    boms = leer("mrp.bom", "search_read",
+                [["type", "=", "phantom"], "|", ["product_id", "=", prod["id"]],
+                 "&", ["product_id", "=", False],
+                 ["product_tmpl_id", "=", (prod.get("product_tmpl_id") or [0])[0]]],
+                fields=["product_qty", "bom_line_ids"], limit=1)
+    if not boms or not boms[0].get("bom_line_ids"):
+        return {}
+    b = boms[0]
+    lineas = leer("mrp.bom.line", "search_read", [["id", "in", b["bom_line_ids"]]],
+                  fields=["product_id", "product_qty"])
+    comp = {}
+    for l in lineas:
+        pid, etiqueta = l["product_id"][0], l["product_id"][1]
+        m = re.match(r"\s*\[([^\]]+)\]", str(etiqueta or ""))
+        csku = (m.group(1).strip() if m else str(etiqueta or "").strip()).upper()
+        nombre = re.sub(r"^\s*\[[^\]]+\]\s*", "", str(etiqueta or "")).strip()
+        por_kit = (l.get("product_qty") or 0) / (b.get("product_qty") or 1)
+        if csku in comp:
+            comp[csku]["porKit"] += por_kit
+        else:
+            comp[csku] = {"id": pid, "nombre": nombre, "porKit": por_kit}
+    return comp
+
+
+def existencias_en(pid, raiz):
+    """A la mano y reservado de un producto dentro de un almacen (ubicacion raiz y sus hijas)."""
+    quants = leer("stock.quant", "search_read",
+                  [["product_id", "=", pid], ["location_id", "child_of", raiz]],
+                  fields=["quantity", "reserved_quantity"])
+    a_mano = sum(q.get("quantity") or 0 for q in quants)
+    reservado = sum(q.get("reserved_quantity") or 0 for q in quants)
+    return a_mano, reservado
+
+
+def existencias_kit(comp, raiz):
+    """Existencia del kit en un almacen, calculada desde sus piezas (regla de Odoo)."""
+    a_mano, disp, piezas = [], [], []
+    for csku, c in comp.items():
+        am, res = existencias_en(c["id"], raiz)
+        n = c["porKit"] or 1
+        a_mano.append(int(am // n))
+        disp.append(int(max(0, am - res) // n))
+        piezas.append({"sku": csku, "nombre": c["nombre"], "porKit": round(n, 2),
+                       "aMano": round(am, 2), "disponible": round(am - res, 2)})
+    k_mano = min(a_mano) if a_mano else 0
+    k_disp = min(disp) if disp else 0
+    return {"aMano": k_mano, "reservado": k_mano - k_disp, "disponible": k_disp,
+            "salidas": [], "piezas": piezas}
+
+
 # ---------------------------------------------------------------- consulta
 def consultar_sku(sku):
     if not ODOO.get("ok"):
@@ -228,13 +284,13 @@ def consultar_sku(sku):
     if not sku:
         return {"ok": False, "error": "Escribe un SKU."}
 
+    campos = ["id", "display_name", "default_code", "product_tmpl_id",
+              "product_template_attribute_value_ids"]
     prods = leer("product.product", "search_read", [["default_code", "=", sku]],
-                 fields=["id", "display_name", "default_code",
-                         "product_template_attribute_value_ids"], limit=2)
+                 fields=campos, limit=2)
     if not prods:
         prods = leer("product.product", "search_read", [["default_code", "ilike", sku]],
-                     fields=["id", "display_name", "default_code",
-                             "product_template_attribute_value_ids"], limit=2)
+                     fields=campos, limit=2)
     if not prods:
         return {"ok": False, "error": "Odoo no tiene ningún producto con la referencia " + sku + "."}
     if len(prods) > 1:
@@ -246,12 +302,26 @@ def consultar_sku(sku):
     nombre = re.sub(r"^\[[^\]]*\]\s*", "", prod.get("display_name") or "")
     metros, origen_metros = metros_por_pieza(prod)
 
+    # Si es kit, la existencia se calcula desde sus piezas en cada almacen.
+    try:
+        comp = receta_kit(prod)
+    except Exception:
+        comp = {}
+    kit = ""
+    if comp:
+        kit = "Kit: " + " + ".join(c["nombre"] + " (" + s + ") x" + ("%g" % c["porKit"])
+                                  for s, c in comp.items())
+
     whs = almacenes_odoo()
     salida = {}
     for cod, nom in ALMACENES.items():
         w = whs.get(cod)
         if not w or not w["raiz"]:
             salida[nom] = {"aMano": 0, "reservado": 0, "disponible": 0, "salidas": []}
+            continue
+
+        if comp:
+            salida[nom] = existencias_kit(comp, w["raiz"])
             continue
 
         locs = ubicaciones_de(w["raiz"])
@@ -292,6 +362,7 @@ def consultar_sku(sku):
 
     return {"ok": True, "sku": prod.get("default_code") or sku, "nombre": nombre,
             "metros": metros, "origenMetros": origen_metros,
+            "kit": kit,
             "almacenes": salida,
             "hora": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
 
@@ -731,6 +802,17 @@ class Manejador(SimpleHTTPRequestHandler):
 
         if ruta.path == "/api/registros":
             return self._json({"ok": True, "registros": lista_registros()})
+        # Lista de SKU preparada para auditar (archivo lista_auditoria.json junto al programa).
+        if ruta.path == "/api/lista":
+            ruta_lista = os.path.join(BASE, "lista_auditoria.json")
+            if not os.path.exists(ruta_lista):
+                return self._json({"ok": False, "error": "No hay ninguna lista preparada."})
+            try:
+                with open(ruta_lista, encoding="utf-8") as f:
+                    lista = json.load(f)
+                return self._json({"ok": True, "lista": lista})
+            except Exception as e:
+                return self._json({"ok": False, "error": "No pude leer la lista: " + str(e)[:120]})
         if ruta.path == "/api/registro":
             ident = (parse_qs(ruta.query).get("id") or [""])[0]
             r = leer_registro(ident)
