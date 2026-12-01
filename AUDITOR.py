@@ -694,6 +694,251 @@ def drive_borrar(ident):
     return bool(r.get("ok")), (r.get("error") or "")
 
 
+# ---------------------------------------------------------------- responsiva en PDF
+# Documento formal de los ajustes que salen de una auditoria, con el mismo espiritu que las
+# responsivas de Contabilidad: folio, renglones con diferencia, firmas. Se arma con reportlab
+# desde el mismo JSON de la auditoria y se guarda en Drive (carpeta AUDITOR - RESPONSIVAS).
+# Firma automatica de Control Interno en la responsiva.
+# La imagen de la firma NO va al repositorio: en la computadora se lee del archivo
+# firma_control_interno.png junto al programa (esta en .gitignore); en Render, de la variable
+# AUDITOR_FIRMA_B64 (el PNG en base64). El nombre sale de AUDITOR_FIRMANTE.
+FIRMANTE_CI = os.environ.get("AUDITOR_FIRMANTE", "Miguel Ángel Ramírez García")
+RUTA_FIRMA = os.path.join(BASE, "firma_control_interno.png")
+
+
+def firma_control_interno():
+    """Bytes del PNG de la firma, o None si no hay."""
+    b64 = (os.environ.get("AUDITOR_FIRMA_B64") or "").strip()
+    if b64:
+        try:
+            return base64.b64decode(b64)
+        except Exception:
+            pass
+    if os.path.exists(RUTA_FIRMA):
+        try:
+            with open(RUTA_FIRMA, "rb") as f:
+                return f.read()
+        except Exception:
+            pass
+    return None
+
+
+def folio_responsiva(registro):
+    fecha = (registro.get("fecha") or "").replace("-", "")
+    return "RESP-CI-" + fecha + "-P" + str(registro.get("parte") or 1)
+
+
+def filas_responsiva(registro, todo=False):
+    """Renglones que van a la responsiva: los que tienen diferencia (o todos, con todo=True)."""
+    out = []
+    for r in registro.get("renglones") or []:
+        odoo = r.get("disponible")
+        if odoo is None:
+            odoo = r.get("aMano") or 0
+        contado = r.get("contado") or 0
+        dif = contado - (odoo or 0)
+        if not todo and dif == 0 and not r.get("nota") and not r.get("fotoUrl"):
+            continue
+        out.append({"sku": r.get("sku") or "", "nombre": r.get("nombre") or "",
+                    "almacen": codigo_almacen(r.get("almacen")) if r.get("almacen") else "",
+                    "odoo": entero_si_se_puede(odoo or 0), "contado": entero_si_se_puede(contado),
+                    "dif": entero_si_se_puede(dif), "nota": r.get("nota") or "",
+                    "foto": r.get("fotoUrl") or "", "quien": r.get("quien") or ""})
+    return out
+
+
+def responsiva_pdf(registro, todo=False):
+    """Devuelve (bytes del PDF, folio). Necesita reportlab (viene en requirements.txt)."""
+    import io
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import cm
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import (Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+                                    KeepTogether, Image)
+
+    folio = folio_responsiva(registro)
+    filas = filas_responsiva(registro, todo)
+    fecha_larga = registro.get("fecha_corta") or registro.get("fecha") or ""
+    todas = registro.get("renglones") or []
+    con_dif = [f for f in filas_responsiva(registro, True) if f["dif"] != 0]
+    sobran = sum(f["dif"] for f in con_dif if f["dif"] > 0)
+    faltan = -sum(f["dif"] for f in con_dif if f["dif"] < 0)
+
+    negro, gris, grisclaro = colors.black, colors.HexColor("#595959"), colors.HexColor("#F2F2F2")
+    st_titulo = ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=15, alignment=TA_CENTER, spaceAfter=2)
+    st_sub = ParagraphStyle("s", fontName="Helvetica", fontSize=9, alignment=TA_CENTER, textColor=gris, spaceAfter=10)
+    st_texto = ParagraphStyle("x", fontName="Helvetica", fontSize=8.5, leading=11, alignment=TA_JUSTIFY, spaceAfter=8)
+    st_celda = ParagraphStyle("c", fontName="Helvetica", fontSize=7.5, leading=9)
+    st_celda_b = ParagraphStyle("cb", fontName="Helvetica-Bold", fontSize=7.5, leading=9, textColor=colors.white)
+    st_firma_t = ParagraphStyle("ft", fontName="Helvetica-Bold", fontSize=8.5, leading=11)
+    st_firma = ParagraphStyle("f", fontName="Helvetica", fontSize=8.5, leading=13)
+    st_pie = ParagraphStyle("p", fontName="Helvetica", fontSize=7, textColor=gris)
+
+    def esc(t):
+        return (str(t or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+
+    def pie(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 7)
+        canvas.setFillColor(gris)
+        canvas.drawString(1.8 * cm, 1.2 * cm, folio + "  ·  AUDITOR, Control Interno  ·  Odoo en solo lectura: los ajustes los aplica Almacén.")
+        canvas.drawRightString(letter[0] - 1.8 * cm, 1.2 * cm, "Página " + str(doc.page))
+        canvas.restoreState()
+
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=letter, leftMargin=1.8 * cm, rightMargin=1.8 * cm,
+                            topMargin=1.6 * cm, bottomMargin=1.8 * cm, title=folio,
+                            author="Control Interno", subject="Responsiva de ajustes de auditoría")
+    el = []
+    el.append(Paragraph("RESPONSIVA DE AJUSTES DE AUDITORÍA", st_titulo))
+    el.append(Paragraph("Folio: " + folio + "   |   Fecha de emisión: " + esc(fecha_larga) +
+                        "   |   Auditoría: " + esc(registro.get("nombre") or ""), st_sub))
+    el.append(Paragraph(
+        "El presente documento deja constancia de que las diferencias descritas a continuación fueron "
+        "identificadas por el área de Control Interno durante la auditoría física de existencias contra Odoo, "
+        "en presencia del personal de Almacén. Con la firma de ambas áreas se autoriza a Almacén a realizar "
+        "los ajustes de inventario indicados, y Control Interno verificará su aplicación en Odoo.", st_texto))
+
+    datos = [
+        ["Tipo de auditoría", registro.get("modo") or "", "Almacenes", registro.get("almacenes") or ""],
+        ["Contó", registro.get("quien") or "", "Desde", registro.get("dispositivo") or ""],
+        ["Guardada", registro.get("guardado") or "", "Renglones auditados", str(len(todas))],
+        ["Con diferencia", str(len(con_dif)), "Piezas sobrantes / faltantes", "+%s / -%s" % (
+            entero_si_se_puede(sobran), entero_si_se_puede(faltan))],
+    ]
+    t = Table([[Paragraph(esc(c), st_celda) for c in fila] for fila in datos],
+              colWidths=[3.3 * cm, 5.6 * cm, 4.2 * cm, 4.6 * cm])
+    t.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, -1), grisclaro), ("BACKGROUND", (2, 0), (2, -1), grisclaro),
+        ("BOX", (0, 0), (-1, -1), 0.5, gris), ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#BFBFBF")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    el.append(t)
+    el.append(Spacer(1, 10))
+
+    enc = ["SKU", "Producto", "Almacén", "Disp. Odoo", "Contado", "Diferencia", "Incidencia"]
+    cuerpo = [[Paragraph(e, st_celda_b) for e in enc]]
+    for f in filas:
+        inc = esc(f["nota"])
+        if f["foto"]:
+            inc += (" " if inc else "") + '<link href="' + esc(f["foto"]) + '" color="#1a56db">ver foto</link>'
+        dif = f["dif"]
+        dif_txt = ("+" if isinstance(dif, (int, float)) and dif > 0 else "") + str(dif)
+        cuerpo.append([Paragraph(esc(f["sku"]), st_celda), Paragraph(esc(f["nombre"]), st_celda),
+                       Paragraph(esc(f["almacen"]), st_celda), Paragraph(str(f["odoo"]), st_celda),
+                       Paragraph(str(f["contado"]), st_celda), Paragraph(dif_txt, st_celda),
+                       Paragraph(inc, st_celda)])
+    if len(cuerpo) == 1:
+        cuerpo.append([Paragraph("Sin diferencias: la auditoría cuadró con Odoo.", st_celda), "", "", "", "", "", ""])
+    tabla = Table(cuerpo, colWidths=[3.4 * cm, 4.6 * cm, 1.6 * cm, 1.5 * cm, 1.6 * cm, 1.8 * cm, 3.2 * cm], repeatRows=1)
+    estilo = [
+        ("BACKGROUND", (0, 0), (-1, 0), negro), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.8, negro), ("LINEBELOW", (0, 1), (-1, -1), 0.25, colors.HexColor("#BFBFBF")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("ALIGN", (3, 1), (5, -1), "RIGHT"),
+        ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]
+    for i in range(1, len(cuerpo)):
+        if i % 2 == 0:
+            estilo.append(("BACKGROUND", (0, i), (-1, i), grisclaro))
+    if len(cuerpo) == 2 and not filas:
+        estilo.append(("SPAN", (0, 1), (-1, 1)))
+    tabla.setStyle(TableStyle(estilo))
+    el.append(tabla)
+    el.append(Spacer(1, 18))
+
+    def bloque_firma(titulo, nombre):
+        return [Paragraph("_" * 46, st_firma), Paragraph(titulo, st_firma_t),
+                Paragraph("Nombre: " + (esc(nombre) if nombre else "_" * 28), st_firma),
+                Paragraph("Firma: ____________________   Fecha: __________", st_firma), Spacer(1, 10)]
+
+    def bloque_firma_ci():
+        """Bloque de Control Interno ya firmado: imagen de la firma, nombre y fecha de emision."""
+        ahora = datetime.now().strftime("%d/%m/%Y %H:%M")
+        png = firma_control_interno()
+        bloque = []
+        if png:
+            try:
+                lector = ImageReader(io.BytesIO(png))
+                w, h = lector.getSize()
+                alto = 1.7 * cm
+                ancho = alto * (w / float(h)) if h else 4 * cm
+                if ancho > 5.5 * cm:
+                    ancho, alto = 5.5 * cm, 5.5 * cm * (h / float(w))
+                img = Image(io.BytesIO(png), width=ancho, height=alto)
+                img.hAlign = "LEFT"
+                bloque.append(img)
+            except Exception:
+                png = None
+        bloque += [Paragraph("_" * 46, st_firma), Paragraph("Elaboró — Control Interno", st_firma_t),
+                   Paragraph("Nombre: " + esc(FIRMANTE_CI), st_firma)]
+        if png:
+            bloque.append(Paragraph("Firmado electrónicamente desde el AUDITOR el " + ahora, st_firma))
+        else:
+            bloque.append(Paragraph("Firma: ____________________   Fecha: " + ahora[:10], st_firma))
+        bloque.append(Spacer(1, 10))
+        return bloque
+
+    def bloque_firma_auditado(aud):
+        """Bloque de Almacén ya firmado desde el telefono: firma, nombre, fecha y texto de enterado."""
+        bloque = []
+        png = None
+        try:
+            png = base64.b64decode(aud["firma"].split(",", 1)[1])
+        except Exception:
+            png = None
+        if png:
+            try:
+                lector = ImageReader(io.BytesIO(png))
+                w, h = lector.getSize()
+                alto = 1.7 * cm
+                ancho = alto * (w / float(h)) if h else 4 * cm
+                if ancho > 5.5 * cm:
+                    ancho, alto = 5.5 * cm, 5.5 * cm * (h / float(w))
+                img = Image(io.BytesIO(png), width=ancho, height=alto)
+                img.hAlign = "LEFT"
+                bloque.append(img)
+            except Exception:
+                png = None
+        cuando = aud.get("fecha") or ""
+        try:
+            cuando = datetime.strptime(cuando, "%Y-%m-%d %H:%M:%S").strftime("%d/%m/%Y %H:%M")
+        except Exception:
+            pass
+        bloque += [Paragraph("_" * 46, st_firma), Paragraph("Recibió de enterado — Almacén", st_firma_t),
+                   Paragraph("Nombre: " + esc(aud.get("nombre") or ""), st_firma),
+                   Paragraph(("Firmó de enterado desde el AUDITOR el " if png else "Registrado como auditado el ") + esc(cuando), st_firma)]
+        if aud.get("texto"):
+            bloque.append(Paragraph("<i>" + esc(aud["texto"]) + "</i>", st_pie))
+        bloque.append(Spacer(1, 10))
+        return bloque
+
+    auditado = registro.get("auditado") or {}
+    firmas = []
+    firmas += bloque_firma_ci()
+    if auditado.get("nombre"):
+        firmas += bloque_firma_auditado(auditado)
+    else:
+        firmas += bloque_firma("Recibió para ajuste — Almacén", "")
+    # La nota final viaja junto con las firmas para que nunca quede sola en una pagina.
+    firmas.append(Paragraph("Generado por el AUDITOR el " + datetime.now().strftime("%d/%m/%Y %H:%M") +
+                            ". Odoo en solo lectura: este documento no modifica inventario.", st_pie))
+    el.append(KeepTogether(firmas))
+    doc.build(el, onFirstPage=pie, onLaterPages=pie)
+    return buf.getvalue(), folio
+
+
+def drive_guardar_pdf(ident, folio, datos):
+    """Sube el PDF a la carpeta de Drive AUDITOR - RESPONSIVAS y regresa {ok, url, archivo}."""
+    r = hablar_con_sheets({"accion": "guardar_pdf", "id": ident, "nombre": folio + ".pdf",
+                           "b64": base64.b64encode(datos).decode("ascii")}, timeout=60)
+    if r.get("ok") and r.get("url"):
+        return {"ok": True, "url": r["url"], "archivo": r.get("archivo")}
+    return {"ok": False, "error": r.get("error") or "El Drive no aceptó el PDF."}
+
+
 # ---------------------------------------------------------------- registro
 # Ids propios (fecha-hora-azar) y los que el recibidor arma desde la pestaña AUDITORIAS (hoja-...).
 ID_VALIDO = re.compile(r"^(\d{8}-\d{4}-[0-9a-f]{4}|hoja-[A-Za-z0-9._-]{1,80})$")
@@ -722,6 +967,20 @@ def guardar_fotos(ident, renglones):
                 r.pop("fotoArchivo", None)
         salida.append(r)
     return salida
+
+
+def limpiar_auditado(aud, ahora):
+    """Auditado = persona de Almacén que acompañó la auditoría y firmó de enterado en el teléfono.
+    Se guarda su nombre, la firma (PNG en base64, acotada) y el texto que aceptó."""
+    if not isinstance(aud, dict) or not (aud.get("nombre") or "").strip():
+        return None
+    firma = aud.get("firma") or ""
+    if not (isinstance(firma, str) and firma.startswith("data:image/png;base64,") and len(firma) < 600000):
+        firma = ""
+    return {"nombre": str(aud.get("nombre")).strip()[:80],
+            "firma": firma,
+            "texto": str(aud.get("texto") or "")[:600],
+            "fecha": ahora.strftime("%Y-%m-%d %H:%M:%S")}
 
 
 def siguiente_parte(fecha):
@@ -773,6 +1032,7 @@ def guardar_registro(datos):
         completar_existencias(renglones)
     except Exception:
         pass
+    auditado = limpiar_auditado(datos.get("auditado"), ahora)
     registro = {
         "id": ident,
         "nombre": nombre,
@@ -786,6 +1046,7 @@ def guardar_registro(datos):
         "quien": datos.get("quien") or "-",
         "concepto": datos.get("concepto") or "",
         "dispositivo": datos.get("dispositivo") or "",
+        "auditado": auditado,
         "renglones": renglones,
         "total_renglones": len(renglones),
         "con_diferencia": sum(1 for r in renglones
@@ -1024,6 +1285,27 @@ class Manejador(SimpleHTTPRequestHandler):
             if not r:
                 return self._json({"ok": False, "error": "No encontré esa auditoría."}, 404)
             return self._json({"ok": True, "registro": r})
+        # Responsiva en PDF para ver o imprimir (con todo=1 van todos los renglones, no solo los que difieren).
+        if ruta.path == "/api/responsiva":
+            q = parse_qs(ruta.query)
+            ident = (q.get("id") or [""])[0]
+            r = leer_registro(ident)
+            if not r:
+                return self._json({"ok": False, "error": "No encontré esa auditoría."}, 404)
+            try:
+                datos, folio = responsiva_pdf(r, todo=(q.get("todo") or ["0"])[0] == "1")
+            except ImportError:
+                return self._json({"ok": False, "error": "Falta reportlab en este servidor (pip install reportlab)."})
+            except Exception as e:
+                return self._json({"ok": False, "error": "No pude armar el PDF: " + str(e)[:160]})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Disposition", 'inline; filename="' + folio + '.pdf"')
+            self.send_header("Content-Length", str(len(datos)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(datos)
+            return
         if ruta.path == "/api/estado":
             return self._json({"ok": ODOO.get("ok", False),
                                "version": ODOO.get("version", ""),
@@ -1063,6 +1345,34 @@ class Manejador(SimpleHTTPRequestHandler):
             if hay_drive() and not reg["id"].startswith("hoja-"):
                 marcar(reg["id"], "drive", drive_guardar(leer_registro(reg["id"])))
             return self._json(subida)
+        # Genera la responsiva y la guarda en Drive; regresa el enlace.
+        if ruta.path == "/api/responsiva":
+            try:
+                largo = int(self.headers.get("Content-Length") or 0)
+                datos = json.loads(self.rfile.read(largo).decode("utf-8")) if largo else {}
+            except Exception:
+                datos = {}
+            reg = leer_registro(datos.get("id") or "")
+            if not reg:
+                return self._json({"ok": False, "error": "No encontré esa auditoría."})
+            try:
+                pdf, folio = responsiva_pdf(reg, todo=bool(datos.get("todo")))
+            except ImportError:
+                return self._json({"ok": False, "error": "Falta reportlab en este servidor (pip install reportlab)."})
+            except Exception as e:
+                return self._json({"ok": False, "error": "No pude armar el PDF: " + str(e)[:160]})
+            if not hay_drive():
+                return self._json({"ok": False, "folio": folio, "error": "Sin Sheets conectado: no hay Drive donde guardarla."})
+            subida = drive_guardar_pdf(reg["id"], folio, pdf)
+            if subida.get("ok"):
+                resp = {"folio": folio, "url": subida["url"], "archivo": subida.get("archivo"),
+                        "fecha": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+                marcar(reg["id"], "responsiva", resp)
+                if not reg["id"].startswith("hoja-"):
+                    drive_guardar(leer_registro(reg["id"]))
+                print("  Responsiva " + folio + " guardada en Drive.")
+                return self._json({"ok": True, "folio": folio, "url": subida["url"]})
+            return self._json({"ok": False, "folio": folio, "error": subida.get("error")})
         if ruta.path not in ("/api/guardar", "/api/borrar"):
             return self._json({"ok": False, "error": "Ruta desconocida."}, 404)
         try:
@@ -1091,6 +1401,28 @@ class Manejador(SimpleHTTPRequestHandler):
                     print("    Aviso del Sheets: " + str(aviso)[:200])
             else:
                 print("  Sheets: NO subio - " + str(subida.get("error")))
+            # Si el auditado firmo en el telefono, la responsiva sale de una vez y se guarda en Drive.
+            responsiva = None
+            aud = registro.get("auditado") or {}
+            if aud.get("nombre"):
+                try:
+                    pdf, folio = responsiva_pdf(leer_registro(registro["id"]))
+                    if hay_drive():
+                        sub = drive_guardar_pdf(registro["id"], folio, pdf)
+                        if sub.get("ok"):
+                            responsiva = {"ok": True, "folio": folio, "url": sub["url"]}
+                            marcar(registro["id"], "responsiva",
+                                   {"folio": folio, "url": sub["url"], "archivo": sub.get("archivo"),
+                                    "fecha": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
+                            print("  Responsiva " + folio + " firmada por " + aud["nombre"] + ", guardada en Drive.")
+                        else:
+                            responsiva = {"ok": False, "folio": folio, "error": sub.get("error")}
+                    else:
+                        responsiva = {"ok": False, "folio": folio, "error": "Sin Sheets conectado: no hay Drive."}
+                except ImportError:
+                    responsiva = {"ok": False, "error": "Falta reportlab en este servidor."}
+                except Exception as e:
+                    responsiva = {"ok": False, "error": "No pude armar el PDF: " + str(e)[:120]}
             # La memoria del registro es el Drive: se sube la auditoria ya con los enlaces de las fotos.
             drive = {"ok": False, "error": "Sin Sheets conectado."}
             if hay_drive():
@@ -1101,7 +1433,7 @@ class Manejador(SimpleHTTPRequestHandler):
             return self._json({"ok": True, "id": registro["id"],
                                "nombre": registro["nombre"],
                                "guardado": registro["guardado"],
-                               "sheets": subida, "drive": drive})
+                               "sheets": subida, "drive": drive, "responsiva": responsiva})
         except Exception as e:
             return self._json({"ok": False, "error": "No pude guardar: " + str(e)[:160]})
 

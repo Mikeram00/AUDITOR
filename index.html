@@ -451,6 +451,8 @@
           <button class="sec oculto" id="bSubir">Subir al Sheets</button>
           <button class="sec" id="bVolverLista">Volver a la lista</button>
           <button class="sec" id="bExcelReg">Descargar Excel</button>
+          <button class="sec" id="bResponsiva" title="PDF con los renglones que difieren, listo para firmar">Responsiva PDF</button>
+          <label style="font-size:11.5px;display:flex;align-items:center;gap:4px"><input type="checkbox" id="respTodo"> todos los renglones</label>
         </span>
       </div>
     </div>
@@ -654,11 +656,15 @@ async function verRegistro(id){
     $("detDatos").textContent = "Guardada el " + (r.guardado || "") + " · almacenes " + (r.almacenes || "") +
       " · contó " + (r.quien || "—") + " · desde " + (r.dispositivo || "") +
       " · " + (r.piezas_contadas || 0) + " piezas contadas" +
-      (r.concepto ? " · concepto " + r.concepto : "");
+      (r.concepto ? " · concepto " + r.concepto : "") +
+      (r.auditado && r.auditado.nombre ? " · auditado " + r.auditado.nombre + (r.auditado.firma ? " (firmó de enterado)" : "") : "");
     const subio = r.sheets && r.sheets.ok;
-    $("estadoSheets").textContent = subio
+    $("estadoSheets").innerHTML = (subio
       ? "Subida al Google Sheets."
-      : "No está en el Google Sheets. " + ((r.sheets && r.sheets.error) || "");
+      : "No está en el Google Sheets. " + esc((r.sheets && r.sheets.error) || ""))
+      + (r.responsiva && r.responsiva.url
+        ? ` · Responsiva <a class="verfoto" href="${esc(r.responsiva.url)}" target="_blank">${esc(r.responsiva.folio || "en Drive")}</a>`
+        : "");
     $("bSubir").classList.toggle("oculto", !!subio);
     $("cuerpoDetalleReg").innerHTML = (r.renglones || []).map(f => {
       const dif = (f.contado || 0) - (f.disponible === undefined ? (f.aMano || 0) : f.disponible);
@@ -1151,6 +1157,29 @@ $("bSubir").addEventListener("click", async () => {
     $("estadoSheets").textContent = "El programa AUDITOR tiene que estar abierto.";
   }
   $("bSubir").textContent = "Subir al Sheets";
+});
+
+// Responsiva de ajustes: se abre el PDF para verla o imprimirla y, aparte, se guarda en Drive.
+$("bResponsiva").addEventListener("click", async () => {
+  if (!registroAbierto) return;
+  const todo = $("respTodo").checked ? 1 : 0;
+  window.open("/api/responsiva?id=" + encodeURIComponent(registroAbierto.id) + "&todo=" + todo, "_blank");
+  $("bResponsiva").textContent = "Guardando en Drive...";
+  try{
+    const j = await (await fetch("/api/responsiva", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({id: registroAbierto.id, todo: !!todo})
+    })).json();
+    if (j.ok){
+      registroAbierto.responsiva = {folio: j.folio, url: j.url};
+      $("estadoSheets").innerHTML += ` · Responsiva <a class="verfoto" href="${esc(j.url)}" target="_blank">${esc(j.folio)}</a> guardada en Drive.`;
+    } else {
+      $("estadoSheets").innerHTML += " · La responsiva se abrió pero no se guardó en Drive: " + esc(j.error || "");
+    }
+  } catch(e){
+    $("estadoSheets").innerHTML += " · El programa AUDITOR tiene que estar abierto.";
+  }
+  $("bResponsiva").textContent = "Responsiva PDF";
 });
 
 $("bExcelReg").addEventListener("click", async () => {

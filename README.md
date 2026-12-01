@@ -34,6 +34,49 @@ Todo pasa por el recibidor de Apps Script (`RECIBIDOR SHEETS.gs.txt`, versión 6
 Las auditorías anteriores a la versión 6 que solo existen como renglones en AUDITORIAS también
 aparecen en el registro (agrupadas por la columna Auditoría), sin detalle de almacén.
 
+## Responsiva de ajustes en PDF
+
+En el Registro de auditorías, al abrir una auditoría, el botón **Responsiva PDF** arma el documento
+formal de los ajustes: folio `RESP-CI-AAAAMMDD-P#`, datos de la auditoría, la tabla de renglones
+que difieren (SKU, producto, almacén, disponible en Odoo, contado, diferencia e incidencia con
+enlace a la foto) y los dos bloques de firma: Control Interno y Almacén.
+La casilla "todos los renglones" incluye también los que cuadraron.
+
+El PDF se abre en otra pestaña para verlo o imprimirlo y, al mismo tiempo, se guarda en la carpeta
+de Drive **AUDITOR - RESPONSIVAS**; el enlace queda en el registro y en la columna Responsiva de la
+pestaña REGISTRO. Si se vuelve a generar, reemplaza al anterior con el mismo folio.
+
+Lo genera el servidor con la librería `reportlab` (está en `requirements.txt`; en la computadora
+se instala con `pip install reportlab pillow`). Odoo sigue en solo lectura: la responsiva no modifica nada.
+
+### Auditado y firma de enterado desde el teléfono
+
+Al tocar **Guardar en el registro** en el celular, la app pregunta el **nombre del auditado** (la persona
+de Almacén que acompañó el conteo) y pasa a la pantalla de firma: muestra el texto de enterado y un
+recuadro para firmar con el dedo. Al tocar **Firmar y guardar** se guarda la auditoría con el nombre,
+la firma y el texto aceptado, y el servidor genera de inmediato la responsiva con las dos firmas y la
+sube a Drive; la app muestra el folio y un enlace al PDF. También se puede **Guardar sin auditado**,
+y entonces la responsiva sale con el bloque de Almacén en blanco para firmar a mano.
+
+Texto de enterado: "Firmo la presente auditoría y me doy por enterado(a) de los conteos realizados en
+mi presencia y de las diferencias detectadas contra Odoo. Acepto que de ellas se deriven los ajustes o
+revisiones que correspondan, los cuales serán aplicados por Almacén en Odoo y verificados por Control
+Interno." (Está en `movil.html`, constante `TEXTO_ENTERADO`.)
+
+### Firma automática de Control Interno
+
+El bloque "Elaboró — Control Interno" sale ya firmado: imagen de la firma, nombre y la fecha y hora
+en que se generó el PDF. El de Almacén queda en blanco para firmar a mano.
+
+- **Nombre**: variable `AUDITOR_FIRMANTE` (si no existe, "Miguel Ángel Ramírez García").
+- **Imagen**: un PNG de la firma, de preferencia con fondo transparente y apaisado (unos 600 x 200 px).
+  - En la computadora: guardarlo como `firma_control_interno.png` junto al programa. Está en `.gitignore`,
+    nunca se sube a GitHub.
+  - En Render: variable `AUDITOR_FIRMA_B64` con el PNG en base64. Para obtenerlo, en PowerShell:
+    `[Convert]::ToBase64String([IO.File]::ReadAllBytes("firma_control_interno.png")) | Set-Clipboard`
+    y pegar el portapapeles en el valor de la variable (Render, servicio auditor, Environment).
+- Si no hay imagen, el bloque sale con el nombre y la fecha, y la línea de firma en blanco.
+
 ### Publicar una versión nueva del recibidor
 
 1. Abre el Sheets de auditorías, Extensiones > Apps Script.
@@ -136,7 +179,7 @@ historial y hay que cambiarla en Odoo.
 | `index.html` | La central, vista de computadora |
 | `movil.html` | La central, vista de celular |
 | `manifest.webmanifest`, `sw.js`, `iconos/` | Lo que permite instalarla como app en el teléfono |
-| `render.yaml`, `requirements.txt` | Lo que Render necesita para desplegar |
+| `render.yaml`, `requirements.txt` | Lo que Render necesita para desplegar (`requirements.txt` trae `reportlab` para la responsiva) |
 | `RECIBIDOR SHEETS.gs.txt` | El código del Apps Script del Sheets (no se sube: trae la clave) |
 
 `diagnostico.json` lo escribe el programa cada vez que arranca, para revisar que

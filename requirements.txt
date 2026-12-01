@@ -1,2 +1,5 @@
-# El AUDITOR usa solo la librería estándar de Python. No necesita paquetes.
-# Este archivo existe porque Render lo pide al construir el servicio.
+# Paquetes que necesita el AUDITOR en Render (pip install -r requirements.txt).
+# reportlab: genera la responsiva de ajustes en PDF. pillow: lee la imagen de la firma.
+# Lo demas es libreria estandar de Python.
+reportlab>=4.2,<6
+pillow>=10,<14

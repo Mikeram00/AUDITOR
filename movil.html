@@ -246,6 +246,12 @@
   .nota-m{font-size:11.5px;color:var(--gris);line-height:1.5;margin:0 0 14px}
   .aviso-maqueta{font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
     color:var(--gris);text-align:center;margin-top:14px}
+  .aviso-maqueta a{color:var(--negro);text-decoration:underline}
+  /* Firma del auditado */
+  .texto-legal{font-size:12px;line-height:1.5;border-left:3px solid var(--negro);padding-left:10px;margin:0 0 12px;color:var(--negro)}
+  .firma-canvas{width:100%;height:190px;border:1px dashed var(--linea-fuerte);border-radius:10px;background:#fff;
+    touch-action:none;display:block;margin-bottom:8px}
+  .firma-pista{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--gris);text-align:center;margin:0 0 12px}
 
   /* Contador grande, para contar en el piso sin fallar el dedo */
   body.grande .tarjeta{padding:14px}
@@ -450,6 +456,36 @@
         <button class="b-ancho sec" id="excel">Descargar Excel</button>
         <button class="b-ancho sec" data-cerrar="mResumen">Seguir contando</button>
         <div class="aviso-maqueta" id="notaExcel">Maqueta con datos de ejemplo</div>
+      </div>
+    </div>
+
+    <!-- modal: nombre del auditado (quien acompañó la auditoría por parte de Almacén) -->
+    <div class="modal oculto" id="mAuditado">
+      <div class="modal-caja">
+        <div class="modal-tit">Auditado</div>
+        <div class="modal-sub">Quién acompañó la auditoría</div>
+        <p class="nota-m" style="margin-top:12px">Escribe el nombre de la persona de Almacén que estuvo presente en el conteo. En seguida firmará de enterado en esta pantalla y la responsiva saldrá firmada por los dos.</p>
+        <div class="campo-m">
+          <label for="auditadoNombre">Nombre del auditado</label>
+          <input id="auditadoNombre" placeholder="Edwin / Sofía / Eduardo" autocomplete="off">
+        </div>
+        <button class="b-ancho" id="bAuditadoSeguir">Continuar a la firma</button>
+        <button class="b-ancho sec" id="bAuditadoSin">Guardar sin auditado</button>
+        <button class="b-ancho sec" data-cerrar="mAuditado">Cancelar</button>
+      </div>
+    </div>
+
+    <!-- modal: firma del auditado -->
+    <div class="modal oculto" id="mFirma">
+      <div class="modal-caja">
+        <div class="modal-tit">Firma del auditado</div>
+        <div class="modal-sub" id="firmaSub"></div>
+        <p class="texto-legal" id="firmaTexto" style="margin-top:12px"></p>
+        <canvas class="firma-canvas" id="firmaCanvas"></canvas>
+        <p class="firma-pista">Firma con el dedo dentro del recuadro</p>
+        <button class="b-ancho" id="bFirmaGuardar">Firmar y guardar la auditoría</button>
+        <button class="b-ancho sec" id="bFirmaLimpiar">Limpiar la firma</button>
+        <button class="b-ancho sec" id="bFirmaRegresar">Regresar</button>
       </div>
     </div>
 
@@ -1744,7 +1780,90 @@ function construirXlsx(filas0){
   ].concat(extras));
 }
 
-$("guardar").addEventListener("click", async () => {
+// ---------------------------------------------------------------
+// Guardar en el registro: primero el nombre del auditado, luego su firma de enterado,
+// y con eso se guarda la auditoría y sale la responsiva firmada por los dos.
+// ---------------------------------------------------------------
+const TEXTO_ENTERADO = "Firmo la presente auditoría y me doy por enterado(a) de los conteos realizados en mi presencia " +
+  "y de las diferencias detectadas contra Odoo. Acepto que de ellas se deriven los ajustes o revisiones que " +
+  "correspondan, los cuales serán aplicados por Almacén en Odoo y verificados por Control Interno.";
+
+$("guardar").addEventListener("click", () => {
+  const reales = contadas();
+  if (!reales.length){ aviso("No hay nada que guardar", "Primero captura al menos un SKU"); return; }
+  try{ $("auditadoNombre").value = localStorage.getItem("auditorAuditado") || ""; } catch(e){}
+  abrir("mAuditado");
+  setTimeout(() => $("auditadoNombre").focus(), 50);
+});
+$("bAuditadoSin").addEventListener("click", () => { cerrar("mAuditado"); guardarRegistro(null); });
+$("bAuditadoSeguir").addEventListener("click", () => {
+  const nombre = $("auditadoNombre").value.trim();
+  if (!nombre){ aviso("Falta el nombre", "Escribe quién te acompañó en la auditoría"); $("auditadoNombre").focus(); return; }
+  try{ localStorage.setItem("auditorAuditado", nombre); } catch(e){}
+  $("firmaSub").textContent = nombre;
+  $("firmaTexto").textContent = TEXTO_ENTERADO;
+  cerrar("mAuditado");
+  abrir("mFirma");
+  firmaIniciar();
+});
+$("bFirmaRegresar").addEventListener("click", () => { cerrar("mFirma"); abrir("mAuditado"); });
+$("bFirmaLimpiar").addEventListener("click", () => firmaIniciar());
+$("bFirmaGuardar").addEventListener("click", () => {
+  if (!firmaTrazos){ aviso("Falta la firma", "Pide al auditado que firme dentro del recuadro"); return; }
+  const png = firmaPng();
+  cerrar("mFirma");
+  guardarRegistro({nombre: $("auditadoNombre").value.trim(), firma: png, texto: TEXTO_ENTERADO});
+});
+
+// Lienzo de firma: se dibuja con el dedo (o el mouse), a la resolución real de la pantalla.
+let firmaCtx = null, firmaTrazos = 0, firmaDibujando = false, firmaUlt = null;
+function firmaIniciar(){
+  const c = $("firmaCanvas");
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth || 320, h = c.clientHeight || 190;
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  firmaCtx = c.getContext("2d");
+  firmaCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  firmaCtx.clearRect(0, 0, w, h);
+  firmaCtx.lineWidth = 2.4; firmaCtx.lineCap = "round"; firmaCtx.lineJoin = "round"; firmaCtx.strokeStyle = "#101010";
+  firmaTrazos = 0; firmaDibujando = false; firmaUlt = null;
+}
+function firmaPunto(e){
+  const r = $("firmaCanvas").getBoundingClientRect();
+  return {x: e.clientX - r.left, y: e.clientY - r.top};
+}
+(function(){
+  const c = $("firmaCanvas");
+  c.addEventListener("pointerdown", e => { e.preventDefault(); c.setPointerCapture(e.pointerId); firmaDibujando = true; firmaUlt = firmaPunto(e); });
+  c.addEventListener("pointermove", e => {
+    if (!firmaDibujando || !firmaCtx) return;
+    e.preventDefault();
+    const p = firmaPunto(e);
+    firmaCtx.beginPath(); firmaCtx.moveTo(firmaUlt.x, firmaUlt.y); firmaCtx.lineTo(p.x, p.y); firmaCtx.stroke();
+    firmaUlt = p; firmaTrazos++;
+  });
+  const fin = e => { firmaDibujando = false; firmaUlt = null; };
+  c.addEventListener("pointerup", fin); c.addEventListener("pointercancel", fin); c.addEventListener("pointerleave", fin);
+})();
+// PNG de la firma recortado a lo dibujado, con fondo transparente.
+function firmaPng(){
+  const c = $("firmaCanvas");
+  const ctx = c.getContext("2d");
+  const d = ctx.getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y++){
+    for (let x = 0; x < c.width; x++){
+      if (d[(y * c.width + x) * 4 + 3] > 10){ if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+  }
+  if (x1 < 0) return null;
+  const m = 12, w = x1 - x0 + 1 + 2 * m, h = y1 - y0 + 1 + 2 * m;
+  const r = document.createElement("canvas"); r.width = w; r.height = h;
+  r.getContext("2d").drawImage(c, x0 - m, y0 - m, w, h, 0, 0, w, h);
+  return r.toDataURL("image/png");
+}
+
+async function guardarRegistro(auditado){
   const reales = contadas();
   if (!reales.length){ aviso("No hay nada que guardar", "Primero captura al menos un SKU"); return; }
   const quien = $("quien").value.trim() || "—";
@@ -1775,23 +1894,33 @@ $("guardar").addEventListener("click", async () => {
         almacenes: codigos.join(" + "),
         quien: quien,
         dispositivo: "celular",
+        auditado: auditado || null,
         renglones: filasRegistro
       })
     })).json();
     if (j.ok){
-      $("notaExcel").textContent = "Guardada como " + (j.nombre || "") + ". " +
+      let msg = "Guardada como " + (j.nombre || "") + ". " +
         (j.sheets && j.sheets.ok ? "Subida al Sheets." : "No subió al Sheets; revisa la conexión del Sheets en el servidor.");
+      if (j.responsiva && j.responsiva.ok){
+        msg += ' Responsiva ' + j.responsiva.folio + ' guardada en Drive · <a href="/api/responsiva?id=' +
+          encodeURIComponent(j.id) + '" target="_blank">ver PDF</a>';
+      } else if (j.responsiva && j.responsiva.error){
+        msg += " La responsiva no se guardó en Drive: " + j.responsiva.error;
+      }
+      $("notaExcel").innerHTML = msg;
       ultimoRegistro = {nombre: j.nombre || "", guardado: j.guardado || "", renglones: reales.length};
       respaldar();
       cerrar("mResumen");
-      aviso(j.nombre || "Auditoría guardada", j.sheets && j.sheets.ok ? "Ya está en el registro y en el Sheets" : "Ya está en el registro");
+      aviso(j.nombre || "Auditoría guardada",
+        (j.responsiva && j.responsiva.ok) ? "Firmada por " + (auditado ? auditado.nombre : "") + " · responsiva en Drive"
+        : (j.sheets && j.sheets.ok ? "Ya está en el registro y en el Sheets" : "Ya está en el registro"));
     } else {
       $("notaExcel").textContent = j.error || "No se pudo guardar.";
     }
   } catch(e){
     $("notaExcel").textContent = "Sin conexión con el servidor. Revisa tu internet e intenta de nuevo.";
   }
-});
+}
 
 $("excel").addEventListener("click", () => {
   const reales = contadas();

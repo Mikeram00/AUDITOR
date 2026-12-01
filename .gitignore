@@ -17,6 +17,10 @@ desktop.ini
 # El recibidor del Sheets trae la clave escrita
 RECIBIDOR SHEETS.gs.txt
 
+# La firma de Control Interno no se sube (en Render va en AUDITOR_FIRMA_B64)
+firma_control_interno.png
+
 # Copias viejas de trabajo
 index-1.html
 *.respaldo*
+firma_control_interno.b64.txt
