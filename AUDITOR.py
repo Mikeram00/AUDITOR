@@ -384,33 +384,152 @@ def config_sheets():
         return None, None
 
 
+def hablar_con_sheets(cuerpo, timeout=40):
+    """Manda un JSON al recibidor del Sheets (Apps Script) y regresa su respuesta como dict.
+    Es la unica puerta al Sheets y al Drive; la clave se agrega aqui."""
+    url, clave = config_sheets()
+    if not url:
+        return {"ok": False, "error": "Sin sheets_config.py: no hay Sheets conectado."}
+    cuerpo = dict(cuerpo)
+    cuerpo["clave"] = clave
+    datos = json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")
+    try:
+        pet = urllib.request.Request(url, data=datos,
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(pet, timeout=timeout) as resp:
+            texto = resp.read().decode("utf-8", "replace")
+    except Exception as e:
+        return {"ok": False, "error": "No pude hablar con el Sheets: " + str(e)[:140]}
+    try:
+        return json.loads(texto)
+    except Exception:
+        return {"ok": False, "error": "El Sheets contestó algo raro: " + texto[:120]}
+
+
+# Codigo del almacen (WH, TRANS, AMSF, ME) a partir del nombre que trae el renglon.
+CODIGO_DE_ALMACEN = {v: k for k, v in ALMACENES.items()}
+CODIGO_DE_ALMACEN.update({k: k for k in ALMACENES})
+# Acomodo de la pestaña AUDITORIAS (Miguel, 1/12/2026 por la tarde), un renglon por SKU:
+# A Fecha, B SKU, C WH, D TRANS, E FLEX, F MERMA, G Contado, H Diferencia,
+# I Quien conto, J Incidencia, K Auditoria, L Foto (la pega el recibidor).
+# C a F = lo que Odoo tenia a la mano en cada almacen al contar (los contados se sombrean).
+# Contado = suma de lo contado en los almacenes contados.
+# Diferencia = Contado - (WH + TRANS + FLEX + MERMA), como lo definio Miguel en la hoja.
+COLUMNAS_ALMACEN = {"WH": 3, "TRANS": 4, "AMSF": 5, "ME": 6}
+ORDEN_ALMACENES = ("WH", "TRANS", "AMSF", "ME")
+
+
+def codigo_almacen(nombre):
+    n = (nombre or "").strip()
+    return CODIGO_DE_ALMACEN.get(n) or CODIGO_DE_ALMACEN.get(n.upper()) or n.upper()
+
+
+def entero_si_se_puede(v):
+    """Odoo regresa 609.0; en la hoja se ve mejor 609."""
+    try:
+        f = float(v)
+        return int(f) if f.is_integer() else f
+    except Exception:
+        return v
+
+
+def completar_existencias(renglones):
+    """Deja en cada renglon 'existencias' = {WH: a la mano, TRANS: ..., AMSF: ..., ME: ...}.
+    El celular ya lo manda; si no viene (vista de computadora o pagina vieja) se pregunta a
+    Odoo una vez por SKU. Solo lectura."""
+    por_sku = {}
+    for r in renglones:
+        ex = r.get("existencias")
+        if isinstance(ex, dict) and ex:
+            por_sku.setdefault((r.get("sku") or "").strip().upper(), dict(ex))
+    for r in renglones:
+        sku = (r.get("sku") or "").strip().upper()
+        if not sku:
+            continue
+        if sku not in por_sku:
+            ex = {}
+            if ODOO.get("ok"):
+                try:
+                    c = consultar_sku(sku)
+                    if c.get("ok"):
+                        for nom, w in (c.get("almacenes") or {}).items():
+                            ex[codigo_almacen(nom)] = entero_si_se_puede(w.get("aMano") or 0)
+                except Exception:
+                    ex = {}
+            por_sku[sku] = ex
+        ex = dict(por_sku[sku])
+        if r.get("almacen"):          # lo del almacen contado es lo mas fresco
+            ex[codigo_almacen(r.get("almacen"))] = r.get("aMano") or 0
+        r["existencias"] = ex
+    return renglones
+
+
 def filas_para_sheets(registro):
+    """Un renglon por SKU con el acomodo de la pestaña AUDITORIAS.
+    Devuelve (filas, marcas, foto_por_fila, enlaces):
+      marcas        = celdas de los almacenes contados, para sombrearlas en la hoja
+      foto_por_fila = {fila de la hoja: indice del renglon que trae la foto por subir}
+      enlaces       = fotos que ya estaban en Drive (cuando se vuelve a subir una auditoria)"""
     fecha = registro.get("fecha_corta") or registro.get("fecha") or ""
-    concepto = registro.get("concepto") or ""
     folio = registro.get("nombre") or registro.get("id") or ""
-    filas = []
-    for r in registro.get("renglones") or []:
-        a_mano = r.get("aMano") or 0
-        disp = r.get("disponible")
-        if disp is None:
-            disp = a_mano
-        contado = r.get("contado") or 0
-        metros = r.get("metros") or 0
-        incidencia = r.get("nota") or ("Con foto" if r.get("fotoArchivo") else "")
+    quien_reg = registro.get("quien") or ""
+    grupos, orden = {}, []
+    for i, r in enumerate(registro.get("renglones") or []):
+        sku = (r.get("sku") or "").strip().upper()
+        if sku not in grupos:
+            grupos[sku] = []
+            orden.append(sku)
+        grupos[sku].append((i, r))
+    filas, marcas, foto_por_fila, enlaces = [], [], {}, []
+    for sku in orden:
+        rs = grupos[sku]
+        ex = {}
+        for _, r in rs:
+            if isinstance(r.get("existencias"), dict):
+                ex.update(r["existencias"])
+        contados = {}
+        for _, r in rs:
+            if r.get("almacen"):
+                cod = codigo_almacen(r.get("almacen"))
+                ex[cod] = r.get("aMano") or 0
+                contados[cod] = contados.get(cod, 0) + (r.get("contado") or 0)
+        if contados:
+            total_odoo = sum(ex.get(c) or 0 for c in ORDEN_ALMACENES)
+            contado = entero_si_se_puede(sum(contados.values()))
+            diferencia = entero_si_se_puede(contado - total_odoo)
+        else:
+            contado = diferencia = ""
+        notas = [r.get("nota") for _, r in rs if r.get("nota")]
+        con_foto = any(r.get("fotoArchivo") or r.get("fotoUrl") for _, r in rs)
+        incidencia = " · ".join(notas) or ("Con foto" if con_foto else "")
+        quien = next((r.get("quien") for _, r in rs if r.get("quien")), None) or quien_reg
         filas.append([
-            fecha, concepto, r.get("sku") or "", r.get("almacen") or "",
-            a_mano, r.get("enSalida") or 0, disp, contado,
-            (contado * metros) if metros else "",
-            contado - disp, r.get("quien") or "", incidencia, folio,
+            fecha, sku,
+            entero_si_se_puede(ex.get("WH", "")), entero_si_se_puede(ex.get("TRANS", "")),
+            entero_si_se_puede(ex.get("AMSF", "")), entero_si_se_puede(ex.get("ME", "")),
+            contado, diferencia, quien, incidencia, folio,
         ])
-    return filas
+        n = len(filas) - 1
+        cols = [COLUMNAS_ALMACEN[c] for c in contados if c in COLUMNAS_ALMACEN]
+        if cols:
+            marcas.append({"fila": n, "columnas": cols})
+        for i, r in rs:
+            if r.get("fotoArchivo"):
+                foto_por_fila[n] = i
+                break
+            if r.get("fotoUrl"):
+                enlaces.append({"fila": n, "url": r.get("fotoUrl")})
+                break
+    return filas, marcas, foto_por_fila, enlaces
 
 
-def fotos_para_sheets(registro):
-    """Las fotos de las incidencias, para que el Sheets las pegue sobre su renglon."""
+def fotos_para_sheets(registro, foto_por_fila):
+    """Las fotos de las incidencias, para que el Sheets las suba a Drive y pegue el enlace en su fila."""
     fotos = []
     folio = (registro.get("nombre") or "Auditoria").replace("/", "-")
-    for i, r in enumerate(registro.get("renglones") or []):
+    renglones = registro.get("renglones") or []
+    for fila, i in sorted(foto_por_fila.items()):
+        r = renglones[i]
         rel = r.get("fotoArchivo")
         if not rel:
             continue
@@ -424,7 +543,7 @@ def fotos_para_sheets(registro):
                 continue
             es_png = ruta.lower().endswith(".png")
             fotos.append({
-                "fila": i,
+                "fila": fila,
                 "b64": base64.b64encode(datos).decode("ascii"),
                 "tipo": "image/png" if es_png else "image/jpeg",
                 "nombre": folio + " " + (r.get("sku") or "SKU") +
@@ -438,39 +557,35 @@ def fotos_para_sheets(registro):
 
 
 def enviar_a_sheets(registro):
-    url, clave = config_sheets()
-    if not url:
-        return {"ok": False, "error": "Sin sheets_config.py: no hay Sheets conectado."}
-    filas = filas_para_sheets(registro)
+    """Pega la auditoria en la pestaña AUDITORIAS (un renglon por SKU) y sube las fotos."""
+    filas, marcas, foto_por_fila, enlaces = filas_para_sheets(registro)
     if not filas:
         return {"ok": False, "error": "La auditoría no trae renglones."}
-    cuerpo = json.dumps({"clave": clave, "filas": filas,
-                         "fotos": fotos_para_sheets(registro)}).encode("utf-8")
-    try:
-        pet = urllib.request.Request(url, data=cuerpo,
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(pet, timeout=40) as resp:
-            texto = resp.read().decode("utf-8", "replace")
-        try:
-            r = json.loads(texto)
-        except Exception:
-            return {"ok": False, "error": "El Sheets contestó algo raro: " + texto[:120]}
-        if r.get("ok"):
-            salida = {"ok": True, "pegadas": r.get("pegadas", len(filas))}
-            if "fotos" in r:
-                salida["fotos"] = r.get("fotos")
-            else:
-                salida["version_vieja"] = True
-            if r.get("urls"):
-                salida["urls"] = r.get("urls")
-            if r.get("avisos"):
-                salida["avisos"] = r.get("avisos")
-            if r.get("version"):
-                salida["version"] = r.get("version")
-            return salida
+    r = hablar_con_sheets({"accion": "pegar", "filas": filas, "marcas": marcas, "enlaces": enlaces,
+                           "fotos": fotos_para_sheets(registro, foto_por_fila)})
+    if not r.get("ok"):
         return {"ok": False, "error": r.get("error") or "El Sheets no aceptó los datos."}
-    except Exception as e:
-        return {"ok": False, "error": "No pude hablar con el Sheets: " + str(e)[:140]}
+    salida = {"ok": True, "pegadas": r.get("pegadas", len(filas))}
+    if "fotos" in r:
+        salida["fotos"] = r.get("fotos")
+    else:
+        salida["version_vieja"] = True
+    # El recibidor regresa la fila de la hoja; aqui se traduce al renglon de la auditoria.
+    urls = []
+    for u in (r.get("urls") or []):
+        try:
+            i = foto_por_fila.get(int(u.get("fila")))
+        except Exception:
+            i = None
+        if i is not None and u.get("url"):
+            urls.append({"fila": i, "url": u.get("url")})
+    if urls:
+        salida["urls"] = urls
+    if r.get("avisos"):
+        salida["avisos"] = r.get("avisos")
+    if r.get("version"):
+        salida["version"] = r.get("version")
+    return salida
 
 
 def guardar_enlaces_y_borrar_fotos(ident, subida):
@@ -516,17 +631,72 @@ def guardar_enlaces_y_borrar_fotos(ident, subida):
     return borradas
 
 
-def marcar_sheets(ident, resultado):
+def escribir_local(registro):
+    """Copia de trabajo en REGISTROS (en Render se borra con cada deploy; la memoria es el Drive)."""
+    try:
+        os.makedirs(REGISTROS, exist_ok=True)
+        with open(os.path.join(REGISTROS, registro["id"] + ".json"), "w", encoding="utf-8") as f:
+            json.dump(registro, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+def marcar(ident, campo, valor):
     r = leer_registro(ident)
     if not r:
         return
-    r["sheets"] = resultado
-    with open(os.path.join(REGISTROS, ident + ".json"), "w", encoding="utf-8") as f:
-        json.dump(r, f, ensure_ascii=False, indent=2)
+    r[campo] = valor
+    escribir_local(r)
+
+
+def marcar_sheets(ident, resultado):
+    marcar(ident, "sheets", resultado)
+
+
+# ---------------------------------------------------------------- registro en Drive
+# El disco de Render se borra en cada deploy, asi que la memoria del registro vive en Drive:
+# un JSON por auditoria en la carpeta "AUDITOR - REGISTROS" y un indice en la pestaña REGISTRO
+# del Sheets. Todo pasa por el recibidor de Apps Script (hablar_con_sheets).
+CAMPOS_LISTA = ("id", "nombre", "parte", "guardado", "hora", "fecha", "fecha_corta",
+                "modo", "almacenes", "quien", "dispositivo", "concepto", "sheets",
+                "total_renglones", "con_diferencia", "piezas_contadas", "incidencias")
+
+
+def hay_drive():
+    return bool(config_sheets()[0])
+
+
+def drive_guardar(registro):
+    """Sube la auditoria completa al Drive y su renglon al indice."""
+    r = hablar_con_sheets({"accion": "guardar_registro", "registro": registro}, timeout=60)
+    if r.get("ok"):
+        return {"ok": True, "archivo": r.get("archivo")}
+    return {"ok": False, "error": r.get("error") or "El Drive no aceptó la auditoría."}
+
+
+def drive_listar(incluir_borradas=False):
+    """Lista del indice en Drive, o None si no contesto (entonces se usa lo local)."""
+    r = hablar_con_sheets({"accion": "listar", "borradas": bool(incluir_borradas)})
+    if not r.get("ok"):
+        return None
+    return r.get("registros") or []
+
+
+def drive_leer(ident):
+    r = hablar_con_sheets({"accion": "leer", "id": ident})
+    if r.get("ok") and r.get("registro"):
+        return r["registro"]
+    return None
+
+
+def drive_borrar(ident):
+    r = hablar_con_sheets({"accion": "borrar", "id": ident})
+    return bool(r.get("ok")), (r.get("error") or "")
 
 
 # ---------------------------------------------------------------- registro
-ID_VALIDO = re.compile(r"^\d{8}-\d{4}-[0-9a-f]{4}$")
+# Ids propios (fecha-hora-azar) y los que el recibidor arma desde la pestaña AUDITORIAS (hoja-...).
+ID_VALIDO = re.compile(r"^(\d{8}-\d{4}-[0-9a-f]{4}|hoja-[A-Za-z0-9._-]{1,80})$")
 
 
 def guardar_fotos(ident, renglones):
@@ -556,8 +726,16 @@ def guardar_fotos(ident, renglones):
 
 def siguiente_parte(fecha):
     """P1 la primera del dia, P2 la segunda, etc. Cuenta tambien las borradas,
-    para que un folio nunca se repita."""
+    para que un folio nunca se repita. Pregunta al Drive porque en Render lo local
+    se borra con cada deploy y el consecutivo volveria a empezar en P1."""
     mayor = 0
+    if hay_drive():
+        try:
+            for r in (drive_listar(incluir_borradas=True) or []):
+                if r.get("fecha") == fecha:
+                    mayor = max(mayor, int(r.get("parte") or 0))
+        except Exception:
+            pass
     for carpeta in (REGISTROS, os.path.join(REGISTROS, "BORRADOS")):
         if not os.path.isdir(carpeta):
             continue
@@ -591,6 +769,10 @@ def guardar_registro(datos):
     nombre = "Auditoria-P" + str(parte) + "-" + fecha_corta
     renglones = datos.get("renglones") or []
     renglones = guardar_fotos(ident, renglones)
+    try:
+        completar_existencias(renglones)
+    except Exception:
+        pass
     registro = {
         "id": ident,
         "nombre": nombre,
@@ -616,7 +798,7 @@ def guardar_registro(datos):
     return registro
 
 
-def lista_registros():
+def lista_local():
     if not os.path.isdir(REGISTROS):
         return []
     out = []
@@ -628,53 +810,76 @@ def lista_registros():
         try:
             with open(os.path.join(REGISTROS, nombre), encoding="utf-8") as f:
                 r = json.load(f)
-            out.append({k: r.get(k) for k in
-                        ("id", "nombre", "parte", "guardado", "hora", "fecha", "fecha_corta",
-                         "modo", "almacenes", "quien", "dispositivo", "concepto", "sheets",
-                         "total_renglones", "con_diferencia", "piezas_contadas", "incidencias")})
+            out.append({k: r.get(k) for k in CAMPOS_LISTA})
         except Exception:
             pass
+    return out
+
+
+def lista_registros():
+    """Lo que hay en Drive mas lo local que todavia no llego al Drive. Sin Drive, solo lo local."""
+    locales = lista_local()
+    out = locales
+    if hay_drive():
+        drive = drive_listar()
+        if drive is not None:
+            vistos = {r.get("id") for r in drive}
+            out = list(drive) + [r for r in locales if r.get("id") not in vistos]
     out.sort(key=lambda r: r.get("guardado") or "", reverse=True)
     return out
 
 
 def borrar_registro(ident, clave):
-    """No borra de verdad: mueve el archivo a REGISTROS\\BORRADOS, por si hay que recuperarlo."""
+    """No borra de verdad: mueve el archivo a REGISTROS\\BORRADOS y, en Drive, a la carpeta
+    BORRADOS (el renglon del indice queda marcado), por si hay que recuperarlo."""
     if clave != CLAVE_PARA_BORRAR:
         return {"ok": False, "error": "Contraseña incorrecta."}
     if not ID_VALIDO.match(ident or ""):
         return {"ok": False, "error": "Auditoría no válida."}
     origen = os.path.join(REGISTROS, ident + ".json")
-    if not os.path.exists(origen):
-        return {"ok": False, "error": "Esa auditoría ya no está."}
-    papelera = os.path.join(REGISTROS, "BORRADOS")
-    os.makedirs(papelera, exist_ok=True)
-    destino = os.path.join(papelera, ident + ".json")
-    if os.path.exists(destino):
-        os.remove(destino)
-    os.replace(origen, destino)
-    carpeta = os.path.join(FOTOS, ident)
-    if os.path.isdir(carpeta):
-        papelera_fotos = os.path.join(papelera, "FOTOS")
-        os.makedirs(papelera_fotos, exist_ok=True)
-        destino_fotos = os.path.join(papelera_fotos, ident)
-        if os.path.isdir(destino_fotos):
-            for f in os.listdir(destino_fotos):
-                os.remove(os.path.join(destino_fotos, f))
-            os.rmdir(destino_fotos)
-        os.replace(carpeta, destino_fotos)
-    print("  Auditoria borrada: " + ident + "  (quedo en REGISTROS\\BORRADOS)")
+    habia_local = os.path.exists(origen)
+    if habia_local:
+        papelera = os.path.join(REGISTROS, "BORRADOS")
+        os.makedirs(papelera, exist_ok=True)
+        destino = os.path.join(papelera, ident + ".json")
+        if os.path.exists(destino):
+            os.remove(destino)
+        os.replace(origen, destino)
+        carpeta = os.path.join(FOTOS, ident)
+        if os.path.isdir(carpeta):
+            papelera_fotos = os.path.join(papelera, "FOTOS")
+            os.makedirs(papelera_fotos, exist_ok=True)
+            destino_fotos = os.path.join(papelera_fotos, ident)
+            if os.path.isdir(destino_fotos):
+                for f in os.listdir(destino_fotos):
+                    os.remove(os.path.join(destino_fotos, f))
+                os.rmdir(destino_fotos)
+            os.replace(carpeta, destino_fotos)
+    en_drive, error_drive = (False, "")
+    if hay_drive() and not ident.startswith("hoja-"):
+        en_drive, error_drive = drive_borrar(ident)
+    if not habia_local and not en_drive:
+        return {"ok": False, "error": error_drive or "Esa auditoría ya no está."}
+    print("  Auditoria borrada: " + ident + "  (quedo en " +
+          ("Drive/BORRADOS" if en_drive else "REGISTROS\\BORRADOS") + ")")
     return {"ok": True}
 
 
 def leer_registro(ident):
+    """Primero la copia local (rapida); si no esta (Render recien desplegado), se baja del Drive
+    y se deja una copia local para las siguientes veces."""
     if not ID_VALIDO.match(ident or ""):
         return None
     ruta = os.path.join(REGISTROS, ident + ".json")
-    if not os.path.exists(ruta):
+    if os.path.exists(ruta):
+        with open(ruta, encoding="utf-8") as f:
+            return json.load(f)
+    if not hay_drive():
         return None
-    with open(ruta, encoding="utf-8") as f:
-        return json.load(f)
+    r = drive_leer(ident)
+    if r and r.get("id") == ident and not ident.startswith("hoja-"):
+        escribir_local(r)
+    return r
 
 
 # ---------------------------------------------------------------- red
@@ -853,7 +1058,10 @@ class Manejador(SimpleHTTPRequestHandler):
             if not reg:
                 return self._json({"ok": False, "error": "No encontré esa auditoría."})
             subida = enviar_a_sheets(reg)
+            guardar_enlaces_y_borrar_fotos(reg["id"], subida)
             marcar_sheets(reg["id"], subida)
+            if hay_drive() and not reg["id"].startswith("hoja-"):
+                marcar(reg["id"], "drive", drive_guardar(leer_registro(reg["id"])))
             return self._json(subida)
         if ruta.path not in ("/api/guardar", "/api/borrar"):
             return self._json({"ok": False, "error": "Ruta desconocida."}, 404)
@@ -883,10 +1091,17 @@ class Manejador(SimpleHTTPRequestHandler):
                     print("    Aviso del Sheets: " + str(aviso)[:200])
             else:
                 print("  Sheets: NO subio - " + str(subida.get("error")))
+            # La memoria del registro es el Drive: se sube la auditoria ya con los enlaces de las fotos.
+            drive = {"ok": False, "error": "Sin Sheets conectado."}
+            if hay_drive():
+                drive = drive_guardar(leer_registro(registro["id"]))
+                marcar(registro["id"], "drive", drive)
+                print("  Drive: " + ("guardada en AUDITOR - REGISTROS" if drive.get("ok")
+                                     else "NO se guardo - " + str(drive.get("error"))))
             return self._json({"ok": True, "id": registro["id"],
                                "nombre": registro["nombre"],
                                "guardado": registro["guardado"],
-                               "sheets": subida})
+                               "sheets": subida, "drive": drive})
         except Exception as e:
             return self._json({"ok": False, "error": "No pude guardar: " + str(e)[:160]})
 

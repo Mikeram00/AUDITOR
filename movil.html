@@ -1751,8 +1751,14 @@ $("guardar").addEventListener("click", async () => {
   auditoriaDia.forEach(r => { r.quien = quien; });
   reales.forEach(r => { r.quien = quien; });
   // Al registro va un renglón por almacén contado; el detalle de todos los almacenes se queda en la pantalla.
+  // "existencias" lleva lo que Odoo tenía a la mano en cada almacén al momento de contar (para el Sheets).
   const filasRegistro = reales.map(r => {
     const copia = Object.assign({}, r);
+    copia.existencias = {};
+    ALMACENES.forEach(a => {
+      const w = r.almacenes && r.almacenes[a];
+      copia.existencias[CODIGOS[a] || a] = (w && w.aMano) || 0;
+    });
     delete copia.almacenes;
     delete copia.conteos;
     return copia;

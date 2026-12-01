@@ -14,7 +14,33 @@ Eliges el tipo de auditoría, escribes el SKU y Odoo te regresa, en ese momento:
 
 Capturas lo que contó almacén, la diferencia se marca sola, y al final bajas el
 Excel con el formato del machote: una hoja, "Auditoría del día". Cada auditoría
-guardada se manda también al Google Sheets de auditorías.
+guardada se manda también al Google Sheets de auditorías y se guarda completa en Drive.
+
+## Qué llega al Google Sheets y al Drive
+
+Todo pasa por el recibidor de Apps Script (`RECIBIDOR SHEETS.gs.txt`, versión 6):
+
+- **Pestaña AUDITORIAS**: un renglón por SKU. Columnas: Fecha, SKU, WH, TRANS, FLEX, MERMA
+  (lo que Odoo tenía a la mano en cada almacén al contar; los almacenes que sí se contaron
+  quedan sombreados en verde), Contado (suma de lo contado), Diferencia (Contado menos la suma
+  de WH, TRANS, FLEX y MERMA), Quién contó, Incidencia, Auditoría (folio) y Foto (enlace a
+  Drive, columna L). Si un SKU se contó en WH y en TRANS, va en un solo renglón.
+- **Carpeta de Drive "AUDITOR - REGISTROS"**: un archivo JSON por auditoría, con todos sus renglones
+  y los enlaces de las fotos. Es la memoria del registro. Lo borrado se mueve a la subcarpeta BORRADOS.
+- **Pestaña REGISTRO**: el índice (un renglón por auditoría con su archivo de Drive). La pantalla
+  "Registro de auditorías" se arma desde aquí, por eso sobrevive a los reinicios de Render.
+- **Carpeta de Drive "AUDITOR - INCIDENCIAS"**: las fotos.
+
+Las auditorías anteriores a la versión 6 que solo existen como renglones en AUDITORIAS también
+aparecen en el registro (agrupadas por la columna Auditoría), sin detalle de almacén.
+
+### Publicar una versión nueva del recibidor
+
+1. Abre el Sheets de auditorías, Extensiones > Apps Script.
+2. Pega todo el contenido de `RECIBIDOR SHEETS.gs.txt` encima del código que había y guarda.
+3. Implementar > Administrar implementaciones > lápiz de la implementación activa > Versión: **Nueva versión** > Implementar.
+   Así la dirección `/exec` no cambia y no hay que tocar `SHEETS_URL` en Render ni en `sheets_config.py`.
+4. Si abres la dirección `/exec` en el navegador debe decir `"version":"v6"`.
 
 **Solo lectura.** El programa únicamente consulta Odoo. No crea, no modifica y
 no valida nada.
@@ -77,8 +103,9 @@ Cosas que hay que saber del plan gratuito:
 
 - El servicio se duerme a los 15 minutos sin uso. La primera vez que lo abres
   después de un rato tarda hasta un minuto en despertar.
-- El historial de auditorías que se guarda en el servidor se borra cuando Render
-  reinicia o despliega. Lo que no se pierde es lo que ya se mandó al Sheets.
+- El disco del servidor se borra cuando Render reinicia o despliega. Por eso el registro
+  vive en Drive (carpeta AUDITOR - REGISTROS y pestaña REGISTRO del Sheets); la carpeta
+  REGISTROS del servidor es solo una copia de trabajo que se vuelve a llenar sola.
 
 ## Instalarlo en el teléfono como aplicación
 
@@ -110,6 +137,7 @@ historial y hay que cambiarla en Odoo.
 | `movil.html` | La central, vista de celular |
 | `manifest.webmanifest`, `sw.js`, `iconos/` | Lo que permite instalarla como app en el teléfono |
 | `render.yaml`, `requirements.txt` | Lo que Render necesita para desplegar |
+| `RECIBIDOR SHEETS.gs.txt` | El código del Apps Script del Sheets (no se sube: trae la clave) |
 
 `diagnostico.json` lo escribe el programa cada vez que arranca, para revisar que
 la conexión y los almacenes estén bien. No se sube.
