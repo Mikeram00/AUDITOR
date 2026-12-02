@@ -64,6 +64,16 @@ guardarla otra vez se crea un folio nuevo (P2, P3...); la anterior se borra desd
 Reiniciar (piezas en cero o vaciar la lista) arranca una auditoría nueva y quita el candado. El estado
 cerrado se guarda con el respaldo del teléfono, así que sobrevive a cerrar la app.
 
+## Aviso de duplicado
+
+Al tocar **Guardar en el registro**, el celular manda sus SKU a `/api/duplicado` y el servidor revisa las
+auditorías de hoy (Drive y hoja). Si alguna ya trae esos SKU, aparece la ventana "Ya hay una auditoría de
+hoy" con el folio, la hora, quién contó, el auditado y cuántos SKU coinciden, y dos salidas:
+**Es corrección: reemplaza la anterior** (pide la contraseña de reabrir; la nueva se guarda y la anterior
+se borra: archivo a BORRADOS en Drive, índice marcado y sus renglones de AUDITORIAS a la pestaña BORRADAS)
+o **Es nueva: guardar aparte**. Sin conexión con el servidor se guarda como siempre. Desde el recibidor
+v6.4, borrar una auditoría desde la central también mueve sus renglones de la hoja a BORRADAS.
+
 ## Registro de auditorías en el celular
 
 El botón de lista en la cabecera del celular abre el Registro: las auditorías guardadas (folio, fecha, quién

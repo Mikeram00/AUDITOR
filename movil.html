@@ -608,6 +608,19 @@
       </div>
     </div>
 
+    <!-- modal aviso de duplicado: hoy ya hay una auditoría con estos SKU -->
+    <div class="modal oculto" id="mDuplicado">
+      <div class="modal-caja">
+        <div class="modal-tit">Ya hay una auditoría de hoy</div>
+        <div class="modal-sub">Con estos mismos SKU</div>
+        <p class="nota-m" style="margin-top:12px" id="dupTexto"></p>
+        <p class="nota-m">Si es una <b>corrección</b> de esa auditoría, la nueva la reemplaza: la anterior se va a borrados en Drive y sus renglones de la hoja a la pestaña BORRADAS. Pide la contraseña de Control Interno. Si es una <b>auditoría nueva</b> (otro conteo, otra persona), se guarda aparte.</p>
+        <button class="b-ancho" id="bDupReemplazar">Es corrección: reemplaza la anterior</button>
+        <button class="b-ancho sec" id="bDupNueva">Es nueva: guardar aparte</button>
+        <button class="b-ancho sec" data-cerrar="mDuplicado">Cancelar</button>
+      </div>
+    </div>
+
     <!-- modal reabrir una auditoría cerrada (solo con la contraseña de Control Interno) -->
     <div class="modal oculto" id="mReabrir">
       <div class="modal-caja">
@@ -1567,7 +1580,7 @@ async function cargarAuditoria(reg){
 
 // Reabrir una auditoría cerrada: la contraseña la revisa el servidor, no va en la página.
 $("bReabrir").addEventListener("click", () => {
-  reabrirCargar = null;
+  reabrirCargar = null; reemplazarPendiente = false;
   $("reabrirClave").value = "";
   $("reabrirAviso").style.display = "none";
   $("reabrirSub").textContent = ultimoRegistro && ultimoRegistro.nombre ? ultimoRegistro.nombre : "Solo Control Interno";
@@ -1587,7 +1600,12 @@ $("bReabrirOk").addEventListener("click", async () => {
     })).json();
     if (j.ok){
       cerrar("mReabrir");
-      if (reabrirCargar){                 // vino desde el Registro: se carga esa auditoría al teléfono
+      if (reemplazarPendiente){           // vino del aviso de duplicado: la nueva reemplaza a la anterior
+        reemplazarPendiente = false;
+        reemplazaId = dupElegido ? dupElegido.id : null; reemplazaClave = clave;
+        aviso("Va a reemplazar " + (dupElegido ? dupElegido.nombre : ""), "Sigue con el auditado y la firma", 3000);
+        seguirAlAuditado();
+      } else if (reabrirCargar){          // vino desde el Registro: se carga esa auditoría al teléfono
         const reg = reabrirCargar; reabrirCargar = null;
         cargarAuditoria(reg);
       } else {
@@ -2114,12 +2132,55 @@ const TEXTO_ENTERADO = "Firmo la presente auditoría y me doy por enterado(a) de
   "y de las diferencias detectadas contra Odoo. Acepto que de ellas se deriven los ajustes o revisiones que " +
   "correspondan, los cuales serán aplicados por Almacén en Odoo y verificados por Control Interno.";
 
-$("guardar").addEventListener("click", () => {
-  const reales = contadas();
-  if (!reales.length){ aviso("No hay nada que guardar", "Primero captura al menos un SKU"); return; }
+// ---------------------------------------------------------------
+// Aviso de duplicado (Miguel, 2/12/2026): antes de pedir el auditado, el servidor revisa si hoy ya hay
+// una auditoría con estos SKU. "Es corrección" reemplaza la anterior (con contraseña); "Es nueva" guarda aparte.
+// ---------------------------------------------------------------
+let reemplazaId = null, reemplazaClave = null, dupElegido = null, reemplazarPendiente = false;
+
+function seguirAlAuditado(){
   try{ $("auditadoNombre").value = localStorage.getItem("auditorAuditado") || ""; } catch(e){}
   abrir("mAuditado");
   setTimeout(() => $("auditadoNombre").focus(), 50);
+}
+
+$("guardar").addEventListener("click", async () => {
+  const reales = contadas();
+  if (!reales.length){ aviso("No hay nada que guardar", "Primero captura al menos un SKU"); return; }
+  reemplazaId = null; reemplazaClave = null; dupElegido = null;
+  const skus = [...new Set(reales.map(r => String(r.sku || "").trim().toUpperCase()))];
+  let dups = [];
+  if (EN_VIVO){
+    $("notaExcel").textContent = "Revisando si hoy ya hay una auditoría con estos SKU...";
+    try{
+      const j = await (await fetch("/api/duplicado", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({skus})
+      })).json();
+      dups = (j && j.ok && j.duplicados) || [];
+    } catch(e){ dups = []; }     // sin respuesta: se sigue como siempre
+    $("notaExcel").textContent = "";
+  }
+  // Si este mismo teléfono ya la guardó y la reabrió, también sale aquí: lo normal será "Es corrección".
+  if (!dups.length){ seguirAlAuditado(); return; }
+  dupElegido = dups[0];
+  $("dupTexto").innerHTML = dups.map(d =>
+    `<b>${esc(d.nombre || "")}</b> · ${esc(d.hora || (d.guardado || "").slice(11,16))} · contó ${esc(d.quien || "—")}` +
+    (d.auditado ? ` · auditado ${esc(d.auditado)}` : "") +
+    `<br>${d.coinciden} de tus ${d.nuevos} SKU ya están ahí (esa auditoría tiene ${d.total}): ${esc((d.skus_coinciden || []).join(", "))}${d.coinciden > (d.skus_coinciden || []).length ? "..." : ""}`
+  ).join("<br><br>");
+  abrir("mDuplicado");
+});
+$("bDupNueva").addEventListener("click", () => { reemplazaId = null; reemplazaClave = null; cerrar("mDuplicado"); seguirAlAuditado(); });
+$("bDupReemplazar").addEventListener("click", () => {
+  if (!dupElegido) return;
+  cerrar("mDuplicado");
+  reemplazarPendiente = true; reabrirCargar = null;
+  $("reabrirClave").value = "";
+  $("reabrirAviso").style.display = "none";
+  $("reabrirSub").textContent = "Reemplazar " + (dupElegido.nombre || "la anterior");
+  abrir("mReabrir");
+  setTimeout(() => $("reabrirClave").focus(), 50);
 });
 $("bAuditadoSin").addEventListener("click", () => { cerrar("mAuditado"); guardarRegistro(null); });
 $("bAuditadoSeguir").addEventListener("click", () => {
@@ -2222,12 +2283,20 @@ async function guardarRegistro(auditado){
         quien: quien,
         dispositivo: "celular",
         auditado: auditado || null,
+        reemplaza: reemplazaId || null,
+        clave: reemplazaId ? reemplazaClave : null,
         renglones: filasRegistro
       })
     })).json();
     if (j.ok){
       let msg = "Guardada como " + (j.nombre || "") + ". " +
         (j.sheets && j.sheets.ok ? "Subida al Sheets." : "No subió al Sheets; revisa la conexión del Sheets en el servidor.");
+      if (j.reemplazada){
+        msg += j.reemplazada.ok
+          ? " Reemplaza a " + (j.reemplazada.folio || "la anterior") + ", que pasó a borrados."
+          : ' <b style="color:#b00020">La anterior no se pudo borrar: ' + esc(j.reemplazada.error || "") + '</b>';
+      }
+      reemplazaId = null; reemplazaClave = null;
       if (j.responsiva && j.responsiva.ok){
         msg += ' Responsiva ' + j.responsiva.folio + ' guardada en Drive · <a href="/api/responsiva?id=' +
           encodeURIComponent(j.id) + '" target="_blank">ver PDF</a>';

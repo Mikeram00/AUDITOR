@@ -787,9 +787,42 @@ def drive_leer(ident):
     return None
 
 
-def drive_borrar(ident):
-    r = hablar_con_sheets({"accion": "borrar", "id": ident})
+def drive_borrar(ident, folio=""):
+    """Mueve el archivo a BORRADOS, marca el indice y (recibidor v6.4) pasa los renglones del folio
+    de AUDITORIAS a la pestaña BORRADAS."""
+    r = hablar_con_sheets({"accion": "borrar", "id": ident, "folio": folio or ""})
     return bool(r.get("ok")), (r.get("error") or "")
+
+
+def buscar_duplicados(skus):
+    """Auditorias de HOY que ya traen alguno de estos SKU (aviso de duplicado, Miguel 2/12/2026).
+    Regresa una lista con id, nombre, hora, quien, cuantos SKU coinciden y cuantos tiene cada una."""
+    mios = {(s or "").strip().upper() for s in skus if s}
+    if not mios:
+        return []
+    ahora = datetime.now()
+    hoy_iso, hoy_corta = ahora.strftime("%Y-%m-%d"), ahora.strftime("%d/%m/%Y")
+    salida = []
+    for r in lista_registros():
+        fecha = str(r.get("fecha") or "")[:10]
+        if fecha != hoy_iso and str(r.get("fecha_corta") or "") != hoy_corta \
+                and not str(r.get("guardado") or "").startswith(hoy_iso):
+            continue
+        reg = leer_registro(r.get("id") or "")
+        if not reg:
+            continue
+        suyos = {(x.get("sku") or "").strip().upper() for x in (reg.get("renglones") or []) if x.get("sku")}
+        coinciden = sorted(mios & suyos)
+        if not coinciden:
+            continue
+        salida.append({"id": reg.get("id"), "nombre": reg.get("nombre") or "", "hora": reg.get("hora") or "",
+                       "guardado": reg.get("guardado") or "", "quien": reg.get("quien") or "",
+                       "coinciden": len(coinciden), "skus_coinciden": coinciden[:12],
+                       "total": len(suyos), "nuevos": len(mios),
+                       "auditado": ((reg.get("auditado") or {}).get("nombre") or "")})
+    # Primero la que mas coincide y, a igual coincidencia, la mas reciente (esa es la que se ofrece reemplazar).
+    salida.sort(key=lambda d: (d["coinciden"], d["guardado"]), reverse=True)
+    return salida
 
 
 # ---------------------------------------------------------------- responsiva en PDF
@@ -1196,6 +1229,11 @@ def borrar_registro(ident, clave):
         return {"ok": False, "error": "Contraseña incorrecta."}
     if not ID_VALIDO.match(ident or ""):
         return {"ok": False, "error": "Auditoría no válida."}
+    # El folio sirve para que el recibidor mueva tambien los renglones de la hoja (v6.4).
+    try:
+        folio = (leer_registro(ident) or {}).get("nombre") or ""
+    except Exception:
+        folio = ""
     origen = os.path.join(REGISTROS, ident + ".json")
     habia_local = os.path.exists(origen)
     if habia_local:
@@ -1216,13 +1254,14 @@ def borrar_registro(ident, clave):
                 os.rmdir(destino_fotos)
             os.replace(carpeta, destino_fotos)
     en_drive, error_drive = (False, "")
-    if hay_drive() and not ident.startswith("hoja-"):
-        en_drive, error_drive = drive_borrar(ident)
+    if hay_drive():
+        # Las "hoja-..." no tienen archivo en Drive, pero sus renglones si se mueven a BORRADAS.
+        en_drive, error_drive = drive_borrar(ident, folio)
     if not habia_local and not en_drive:
         return {"ok": False, "error": error_drive or "Esa auditoría ya no está."}
-    print("  Auditoria borrada: " + ident + "  (quedo en " +
+    print("  Auditoria borrada: " + ident + (" (" + folio + ")" if folio else "") + "  (quedo en " +
           ("Drive/BORRADOS" if en_drive else "REGISTROS\\BORRADOS") + ")")
-    return {"ok": True}
+    return {"ok": True, "folio": folio}
 
 
 def leer_registro(ident):
@@ -1439,6 +1478,17 @@ class Manejador(SimpleHTTPRequestHandler):
         self.cookie_nueva = False
         if not self._autorizado(ruta):
             return self._pedir_codigo()
+        # Aviso de duplicado: el celular manda sus SKU y se le dice si hoy ya hay una auditoria con ellos.
+        if ruta.path == "/api/duplicado":
+            try:
+                largo = int(self.headers.get("Content-Length") or 0)
+                datos = json.loads(self.rfile.read(largo).decode("utf-8")) if largo else {}
+            except Exception:
+                datos = {}
+            try:
+                return self._json({"ok": True, "duplicados": buscar_duplicados(datos.get("skus") or [])})
+            except Exception as e:
+                return self._json({"ok": False, "error": "No pude revisar duplicados: " + str(e)[:120]})
         # El celular pide permiso para reabrir una auditoria cerrada; la contraseña se revisa aqui.
         if ruta.path == "/api/reabrir":
             try:
@@ -1563,10 +1613,24 @@ class Manejador(SimpleHTTPRequestHandler):
                 marcar(registro["id"], "drive", drive)
                 print("  Drive: " + ("guardada en AUDITOR - REGISTROS" if drive.get("ok")
                                      else "NO se guardo - " + str(drive.get("error"))))
+            # "Es correccion": la auditoria anterior del dia se borra (Drive a BORRADOS, hoja a BORRADAS).
+            # Se pide la contraseña de reabrir, porque es cambiar algo que ya estaba guardado.
+            reemplazada = None
+            if datos.get("reemplaza"):
+                if (datos.get("clave") or "") != CLAVE_PARA_REABRIR:
+                    reemplazada = {"ok": False, "id": datos.get("reemplaza"),
+                                   "error": "Contraseña incorrecta: la auditoría anterior no se borró."}
+                else:
+                    res = borrar_registro(datos.get("reemplaza"), CLAVE_PARA_BORRAR)
+                    reemplazada = {"ok": bool(res.get("ok")), "id": datos.get("reemplaza"),
+                                   "folio": res.get("folio") or "", "error": res.get("error") or ""}
+                    print("  Reemplaza a " + str(res.get("folio") or datos.get("reemplaza")) +
+                          (": borrada" if res.get("ok") else ": NO se pudo borrar - " + str(res.get("error"))))
             return self._json({"ok": True, "id": registro["id"],
                                "nombre": registro["nombre"],
                                "guardado": registro["guardado"],
-                               "sheets": subida, "drive": drive, "responsiva": responsiva})
+                               "sheets": subida, "drive": drive, "responsiva": responsiva,
+                               "reemplazada": reemplazada})
         except Exception as e:
             return self._json({"ok": False, "error": "No pude guardar: " + str(e)[:160]})
 
