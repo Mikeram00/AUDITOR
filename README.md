@@ -44,6 +44,15 @@ Contado, Diferencia, Quién contó, Incidencia y Foto. El programa arma ese resu
 con las existencias por almacén y el sombreado tal como quedaron en la hoja, así se ve lo que Odoo
 tenía al contar y no lo de hoy; solo si no trae existencias se piden a Odoo en ese momento, solo lectura.
 
+## Permiso de Drive para el recibidor (una sola vez)
+
+Si al guardar una auditoría el programa reporta "No cuentas con el permiso para llamar a DriveApp", el
+Apps Script tiene el código nuevo pero Google no le ha concedido el permiso de Drive. Pegar renglones en
+la hoja sí funciona; guardar el archivo de la auditoría, las fotos y la responsiva no. Solución: en el
+editor de Apps Script elegir la función `autorizar` en la lista de funciones, dar Ejecutar y aceptar los
+permisos (Revisar permisos, la cuenta, Configuración avanzada, Ir a ..., Permitir). Pasó el 2/12/2026:
+las auditorías P1 y P2 de ese día quedaron solo en la hoja, sin nombre ni firma del auditado.
+
 ## Auditoría cerrada y reabrir con contraseña
 
 Al tocar **Guardar en el registro** en el celular, la auditoría queda cerrada: se esconde la captura y los
