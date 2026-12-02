@@ -523,6 +523,44 @@ def filas_para_sheets(registro):
     return filas, marcas, foto_por_fila, enlaces
 
 
+def renglones_por_sku(registro):
+    """El mismo acomodo que la pestaña AUDITORIAS, pero para la pantalla del Registro en la central
+    (Miguel, 2/12/2026): un renglon por SKU con WH, TRANS, FLEX y MERMA de Odoo, cuales se contaron,
+    Contado, Diferencia, quien conto, incidencia y fotos. No se guarda; se arma al abrir la auditoria."""
+    filas, marcas, _, _ = filas_para_sheets(registro)
+    columna_a_codigo = {v: k for k, v in COLUMNAS_ALMACEN.items()}
+    contados_por_fila = {m["fila"]: [columna_a_codigo[c] for c in m["columnas"]] for m in marcas}
+    fotos_por_sku = {}
+    for r in registro.get("renglones") or []:
+        sku = (r.get("sku") or "").strip().upper()
+        url = r.get("fotoUrl") or ("/" + r["fotoArchivo"] if r.get("fotoArchivo") else "")
+        if url:
+            fotos_por_sku.setdefault(sku, []).append(url)
+    # Auditorias viejas reconstruidas desde la hoja: traen contado y "a la mano" pero no el almacen.
+    sin_almacen = {}
+    for r in registro.get("renglones") or []:
+        if not r.get("almacen") and r.get("sku"):
+            s = sin_almacen.setdefault((r.get("sku") or "").strip().upper(), {"contado": 0, "aMano": 0})
+            s["contado"] += r.get("contado") or 0
+            s["aMano"] += r.get("aMano") or 0
+    salida = []
+    for n, f in enumerate(filas):
+        sku = f[1]
+        contado, diferencia = f[6], f[7]
+        if contado == "" and sku in sin_almacen:
+            contado = entero_si_se_puede(sin_almacen[sku]["contado"])
+            diferencia = entero_si_se_puede(contado - sin_almacen[sku]["aMano"])
+        salida.append({
+            "sku": sku,
+            "WH": f[2], "TRANS": f[3], "AMSF": f[4], "ME": f[5],
+            "contados": contados_por_fila.get(n, []),
+            "contado": contado, "diferencia": diferencia,
+            "quien": f[8], "incidencia": f[9],
+            "fotos": fotos_por_sku.get(sku, []),
+        })
+    return salida
+
+
 def fotos_para_sheets(registro, foto_por_fila):
     """Las fotos de las incidencias, para que el Sheets las suba a Drive y pegue el enlace en su fila."""
     fotos = []
@@ -659,7 +697,7 @@ def marcar_sheets(ident, resultado):
 # del Sheets. Todo pasa por el recibidor de Apps Script (hablar_con_sheets).
 CAMPOS_LISTA = ("id", "nombre", "parte", "guardado", "hora", "fecha", "fecha_corta",
                 "modo", "almacenes", "quien", "dispositivo", "concepto", "sheets",
-                "total_renglones", "con_diferencia", "piezas_contadas", "incidencias")
+                "total_renglones", "skus", "con_diferencia", "piezas_contadas", "incidencias")
 
 
 def hay_drive():
@@ -1049,6 +1087,7 @@ def guardar_registro(datos):
         "auditado": auditado,
         "renglones": renglones,
         "total_renglones": len(renglones),
+        "skus": len({(r.get("sku") or "").strip().upper() for r in renglones if r.get("sku")}),
         "con_diferencia": sum(1 for r in renglones
                               if (r.get("contado") or 0) != (r.get("aMano") or 0)),
         "piezas_contadas": sum((r.get("contado") or 0) for r in renglones),
@@ -1284,6 +1323,16 @@ class Manejador(SimpleHTTPRequestHandler):
             r = leer_registro(ident)
             if not r:
                 return self._json({"ok": False, "error": "No encontré esa auditoría."}, 404)
+            # Para la pantalla del Registro: un renglon por SKU como en la pestaña AUDITORIAS.
+            # Las auditorias viejas no traen existencias; se completan desde Odoo (solo lectura).
+            try:
+                completar_existencias(r.get("renglones") or [])
+            except Exception:
+                pass
+            try:
+                r["por_sku"] = renglones_por_sku(r)
+            except Exception:
+                r["por_sku"] = None
             return self._json({"ok": True, "registro": r})
         # Responsiva en PDF para ver o imprimir (con todo=1 van todos los renglones, no solo los que difieren).
         if ruta.path == "/api/responsiva":

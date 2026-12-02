@@ -34,6 +34,13 @@ Todo pasa por el recibidor de Apps Script (`RECIBIDOR SHEETS.gs.txt`, versión 6
 Las auditorías anteriores a la versión 6 que solo existen como renglones en AUDITORIAS también
 aparecen en el registro (agrupadas por la columna Auditoría), sin detalle de almacén.
 
+La pantalla **Registro de auditorías** de la central (2/12/2026) usa el mismo acomodo que la pestaña
+AUDITORIAS: la lista muestra Auditoría, Fecha, Quién contó, SKU, Difieren, Incidencias y Sheets; al
+abrir una auditoría se ve un renglón por SKU con WH, TRANS, FLEX, MERMA (lo de Odoo, con el almacén
+contado sombreado en verde), Contado, Diferencia, Quién contó, Incidencia y Foto. El programa arma ese
+resumen al abrir la auditoría (`renglones_por_sku`); si la auditoría es vieja y no trae existencias,
+las pide a Odoo en ese momento, solo lectura.
+
 ## Responsiva de ajustes en PDF
 
 En el Registro de auditorías, al abrir una auditoría, el botón **Responsiva PDF** arma el documento

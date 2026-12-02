@@ -106,6 +106,7 @@
   .etq.b{background:var(--alice);color:var(--negro);border:1px solid var(--linea-fuerte)}
   .dif-mal{font-weight:900}
   .dif-bien{font-weight:400;color:var(--gris)}
+  td.alm-contado{background:#e6f4ea;font-weight:600}   /* almacén que sí se contó, como en el Sheets */
   .vacio{padding:38px 20px;text-align:center;color:var(--gris);font-size:13px;border-bottom:none}
   .oculto{display:none !important}
   .sku-titulo{font-weight:900;font-size:24px;letter-spacing:-.01em}
@@ -417,9 +418,9 @@
       <table class="compacta">
         <thead>
           <tr>
-            <th>Auditoría</th><th>Tipo</th><th>Almacenes</th><th>Quién contó</th>
-            <th class="num">Renglones</th><th class="num">Difieren</th><th class="num">Incidencias</th>
-            <th>Desde</th><th></th>
+            <th>Auditoría</th><th>Fecha</th><th>Quién contó</th>
+            <th class="num">SKU</th><th class="num">Difieren</th><th class="num">Incidencias</th>
+            <th>Sheets</th><th></th>
           </tr>
         </thead>
         <tbody id="cuerpoRegistros"></tbody>
@@ -436,10 +437,9 @@
       <table class="compacta">
         <thead>
           <tr>
-            <th>SKU</th><th>Almacén</th><th class="num">A la mano</th><th class="num">En salida</th>
-            <th class="num">Disponible</th>
-            <th class="num">Contado</th><th class="num">Metraje</th><th class="num">Diferencia</th>
-            <th>Incidencia</th>
+            <th>SKU</th><th class="num">WH</th><th class="num">TRANS</th><th class="num">FLEX</th>
+            <th class="num">MERMA</th><th class="num">Contado</th><th class="num">Diferencia</th>
+            <th>Quién contó</th><th>Incidencia</th><th>Foto</th>
           </tr>
         </thead>
         <tbody id="cuerpoDetalleReg"></tbody>
@@ -608,34 +608,34 @@ function abrirRegistro(){
 }
 
 async function cargarRegistros(){
-  $("cuerpoRegistros").innerHTML = `<tr><td colspan="10" class="vacio">Buscando auditorías guardadas...</td></tr>`;
+  $("cuerpoRegistros").innerHTML = `<tr><td colspan="8" class="vacio">Buscando auditorías guardadas...</td></tr>`;
   let lista = [];
   try{
     const j = await (await fetch("/api/registros")).json();
     lista = (j && j.registros) || [];
     ultimaLista = lista;
   } catch(e){
-    $("cuerpoRegistros").innerHTML = `<tr><td colspan="10" class="vacio">El registro vive en el programa de tu computadora. Abre la central con AUDITOR y aquí van a aparecer.</td></tr>`;
+    $("cuerpoRegistros").innerHTML = `<tr><td colspan="8" class="vacio">El registro vive en el programa de tu computadora. Abre la central con AUDITOR y aquí van a aparecer.</td></tr>`;
     $("regConteo").textContent = "sin programa";
     return;
   }
   $("regConteo").textContent = lista.length + (lista.length === 1 ? " guardada" : " guardadas");
   if (!lista.length){
-    $("cuerpoRegistros").innerHTML = `<tr><td colspan="10" class="vacio">Todavía no hay auditorías guardadas. Cierra una y dale Guardar en el registro.</td></tr>`;
+    $("cuerpoRegistros").innerHTML = `<tr><td colspan="8" class="vacio">Todavía no hay auditorías guardadas. Cierra una y dale Guardar en el registro.</td></tr>`;
     return;
   }
+  // Lista recortada (Miguel, 2/12/2026): fuera Tipo, Almacenes y Dispositivo; el detalle lo dice.
   $("cuerpoRegistros").innerHTML = lista.map(r => `
     <tr>
       <td><strong>${esc(r.nombre || r.guardado || "")}</strong><br>
+        <span style="color:var(--gris);font-size:11.5px">${esc(r.modo || "")}</span></td>
+      <td>${esc(r.fecha_corta || fechaCortaDe(r.fecha || r.guardado || ""))}<br>
         <span style="color:var(--gris);font-size:11.5px">${esc(r.hora || (r.guardado || "").slice(11,16))}</span></td>
-      <td>${esc(r.modo || "")}</td>
-      <td>${esc(r.almacenes || "")}</td>
       <td>${esc(r.quien || "—")}</td>
-      <td class="num">${r.total_renglones || 0}</td>
+      <td class="num">${r.skus || r.total_renglones || 0}</td>
       <td class="num ${r.con_diferencia ? "dif-mal" : "dif-bien"}">${r.con_diferencia || 0}</td>
       <td class="num">${r.incidencias || 0}</td>
       <td>${r.sheets && r.sheets.ok ? "Sí" : `<span class="dif-mal">No</span>`}</td>
-      <td>${esc(r.dispositivo || "")}</td>
       <td><span class="acciones">
         <button class="sec" data-ver="${esc(r.id)}">Ver</button>
         <button class="sec" data-borrar="${esc(r.id)}">Borrar</button>
@@ -646,6 +646,41 @@ async function cargarRegistros(){
 let registroAbierto = null;
 let ultimaLista = [];
 
+// "2026-12-02 ..." → "02/12/2026" (para auditorías viejas que no traen fecha_corta).
+function fechaCortaDe(t){
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || "");
+  return m ? m[3] + "/" + m[2] + "/" + m[1] : (t || "");
+}
+
+// Respaldo por si el programa que corre es viejo y no manda por_sku: agrupa los renglones por SKU
+// con la misma regla del Sheets. Sin existencias de Odoo, los almacenes no contados quedan en "—".
+const CODIGO_ALM = {"Almacén General":"WH", "En tránsito":"TRANS", "Amazon Seller Flex":"AMSF", "Merma":"ME",
+                    "WH":"WH", "TRANS":"TRANS", "AMSF":"AMSF", "ME":"ME", "FLEX":"AMSF", "MERMA":"ME"};
+function agruparPorSku(renglones){
+  const grupos = new Map();
+  for (const r of renglones){
+    const sku = (r.sku || "").trim().toUpperCase();
+    if (!grupos.has(sku)) grupos.set(sku, {sku, WH:"", TRANS:"", AMSF:"", ME:"", contados:[], suma:0, odoo:0, quien:"", notas:[], fotos:[]});
+    const g = grupos.get(sku);
+    if (r.existencias) for (const k of ["WH","TRANS","AMSF","ME"]) if (r.existencias[k] !== undefined) g[k] = r.existencias[k];
+    if (r.almacen){
+      const cod = CODIGO_ALM[r.almacen] || CODIGO_ALM[r.almacen.toUpperCase()] || r.almacen.toUpperCase();
+      g[cod] = r.aMano || 0;
+      if (!g.contados.includes(cod)) g.contados.push(cod);
+      g.suma += r.contado || 0;
+    }
+    if (r.quien && !g.quien) g.quien = r.quien;
+    if (r.nota) g.notas.push(r.nota);
+    if (r.fotoUrl) g.fotos.push(r.fotoUrl); else if (r.fotoArchivo) g.fotos.push("/" + r.fotoArchivo);
+  }
+  return [...grupos.values()].map(g => {
+    const odoo = ["WH","TRANS","AMSF","ME"].reduce((s, k) => s + (Number(g[k]) || 0), 0);
+    return {sku: g.sku, WH: g.WH, TRANS: g.TRANS, AMSF: g.AMSF, ME: g.ME, contados: g.contados,
+            contado: g.contados.length ? g.suma : "", diferencia: g.contados.length ? g.suma - odoo : "",
+            quien: g.quien, incidencia: g.notas.join(" · ") || (g.fotos.length ? "Con foto" : ""), fotos: g.fotos};
+  });
+}
+
 async function verRegistro(id){
   try{
     const j = await (await fetch("/api/registro?id=" + encodeURIComponent(id))).json();
@@ -654,7 +689,7 @@ async function verRegistro(id){
     registroAbierto = r;
     $("detTitulo").textContent = (r.nombre || "Auditoría") + " · " + (r.modo || "");
     $("detDatos").textContent = "Guardada el " + (r.guardado || "") + " · almacenes " + (r.almacenes || "") +
-      " · contó " + (r.quien || "—") + " · desde " + (r.dispositivo || "") +
+      " · contó " + (r.quien || "—") +
       " · " + (r.piezas_contadas || 0) + " piezas contadas" +
       (r.concepto ? " · concepto " + r.concepto : "") +
       (r.auditado && r.auditado.nombre ? " · auditado " + r.auditado.nombre + (r.auditado.firma ? " (firmó de enterado)" : "") : "");
@@ -666,21 +701,21 @@ async function verRegistro(id){
         ? ` · Responsiva <a class="verfoto" href="${esc(r.responsiva.url)}" target="_blank">${esc(r.responsiva.folio || "en Drive")}</a>`
         : "");
     $("bSubir").classList.toggle("oculto", !!subio);
-    $("cuerpoDetalleReg").innerHTML = (r.renglones || []).map(f => {
-      const dif = (f.contado || 0) - (f.disponible === undefined ? (f.aMano || 0) : f.disponible);
+    // Un renglón por SKU, con el mismo acomodo que la pestaña AUDITORIAS del Sheets (Miguel, 2/12/2026):
+    // WH, TRANS, FLEX y MERMA traen lo que Odoo tenía a la mano; el almacén contado va sombreado en verde.
+    const porSku = r.por_sku || agruparPorSku(r.renglones || []);
+    const celda = (f, cod) => `<td class="num${(f.contados || []).includes(cod) ? " alm-contado" : ""}">${f[cod] === "" || f[cod] === undefined || f[cod] === null ? "—" : f[cod]}</td>`;
+    $("cuerpoDetalleReg").innerHTML = porSku.map(f => {
+      const dif = f.diferencia;
+      const hayDif = dif !== "" && dif !== undefined && dif !== null;
       return `<tr>
         <td class="folio">${esc(f.sku || "")}</td>
-        <td>${esc(f.almacen || "")}</td>
-        <td class="num">${f.aMano || 0}</td>
-        <td class="num">${f.enSalida || 0}</td>
-        <td class="num"><strong>${f.disponible === undefined ? (f.aMano || 0) : f.disponible}</strong></td>
-        <td class="num">${f.contado || 0}</td>
-        <td class="num">${f.metros ? ((f.contado || 0) * f.metros).toLocaleString("es-MX") + " m" : "—"}</td>
-        <td class="num ${dif === 0 ? "dif-bien" : "dif-mal"}">${dif > 0 ? "+" : ""}${dif}</td>
-        <td>${f.nota ? esc(f.nota) : ""}${f.fotoUrl
-          ? ` <a class="verfoto" href="${esc(f.fotoUrl)}" target="_blank">ver foto</a>`
-          : (f.fotoArchivo
-            ? ` <a class="verfoto" href="/${esc(f.fotoArchivo)}" target="_blank">ver foto</a>` : "")}</td>
+        ${celda(f, "WH")}${celda(f, "TRANS")}${celda(f, "AMSF")}${celda(f, "ME")}
+        <td class="num"><strong>${f.contado === "" ? "—" : f.contado}</strong></td>
+        <td class="num ${!hayDif || dif === 0 ? "dif-bien" : "dif-mal"}">${hayDif ? (dif > 0 ? "+" : "") + dif : "—"}</td>
+        <td>${esc(f.quien || "")}</td>
+        <td>${esc(f.incidencia || "")}</td>
+        <td>${(f.fotos || []).map((u, i) => `<a class="verfoto" href="${esc(u)}" target="_blank">${f.fotos.length > 1 ? "foto " + (i + 1) : "ver foto"}</a>`).join(" ")}</td>
       </tr>`;
     }).join("");
     $("panelLista").classList.add("oculto");
