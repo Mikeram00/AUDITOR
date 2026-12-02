@@ -589,6 +589,35 @@ def renglones_por_sku(registro):
     return salida
 
 
+def corregir_existencias_hoja(folio, skus):
+    """Reescribe en la pestaña AUDITORIAS las columnas WH, TRANS, FLEX y MERMA de un folio con lo que Odoo
+    tiene DISPONIBLE PARA USO ahora, y el recibidor recalcula la Diferencia. Para auditorias que se pegaron
+    con "a la mano" (Miguel, 2/12/2026). Odoo solo lectura; en el Sheets solo cambian esas celdas."""
+    if not ODOO.get("ok"):
+        return {"ok": False, "error": "Sin conexión a Odoo."}
+    filas, avisos = [], []
+    for sku in sorted({(s or "").strip().upper() for s in skus if s}):
+        c = consultar_sku(sku)
+        if not c.get("ok"):
+            avisos.append(sku + ": " + str(c.get("error") or "no se pudo consultar"))
+            continue
+        fila = {"sku": sku}
+        for nom, w in (c.get("almacenes") or {}).items():
+            cod = codigo_almacen(nom)
+            if cod in ORDEN_ALMACENES:
+                disp = w.get("disponible")
+                fila[cod] = entero_si_se_puede((disp if disp is not None else w.get("aMano")) or 0)
+        filas.append(fila)
+    if not filas:
+        return {"ok": False, "error": "No pude consultar ningún SKU.", "avisos": avisos}
+    r = hablar_con_sheets({"accion": "corregir_existencias", "folio": folio, "filas": filas})
+    if not r.get("ok"):
+        if "desconocida" in str(r.get("error") or "").lower():
+            r["error"] = "El recibidor publicado no sabe corregir existencias: pega la versión 6.2 en Apps Script."
+        return {"ok": False, "error": r.get("error") or "El Sheets no aceptó la corrección.", "avisos": avisos}
+    return {"ok": True, "corregidos": r.get("corregidos", 0), "filas": filas, "avisos": avisos}
+
+
 def fotos_para_sheets(registro, foto_por_fila):
     """Las fotos de las incidencias, para que el Sheets las suba a Drive y pegue el enlace en su fila."""
     fotos = []
@@ -1407,6 +1436,18 @@ class Manejador(SimpleHTTPRequestHandler):
         self.cookie_nueva = False
         if not self._autorizado(ruta):
             return self._pedir_codigo()
+        # Pasa una auditoria ya pegada en la hoja a "disponible para uso" (lo que Odoo tiene ahora).
+        if ruta.path == "/api/corregir_existencias":
+            try:
+                largo = int(self.headers.get("Content-Length") or 0)
+                datos = json.loads(self.rfile.read(largo).decode("utf-8")) if largo else {}
+            except Exception:
+                datos = {}
+            reg = leer_registro(datos.get("id") or "")
+            if not reg:
+                return self._json({"ok": False, "error": "No encontré esa auditoría."})
+            skus = [r.get("sku") for r in (reg.get("renglones") or [])]
+            return self._json(corregir_existencias_hoja(reg.get("nombre") or "", skus))
         if ruta.path == "/api/subir":
             try:
                 largo = int(self.headers.get("Content-Length") or 0)
