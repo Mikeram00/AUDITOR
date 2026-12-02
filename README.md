@@ -64,6 +64,17 @@ guardarla otra vez se crea un folio nuevo (P2, P3...); la anterior se borra desd
 Reiniciar (piezas en cero o vaciar la lista) arranca una auditoría nueva y quita el candado. El estado
 cerrado se guarda con el respaldo del teléfono, así que sobrevive a cerrar la app.
 
+## Registro de auditorías en el celular
+
+El botón de lista en la cabecera del celular abre el Registro: las auditorías guardadas (folio, fecha, quién
+contó, SKU, difieren, incidencias, Sheets) y, al tocar una, el detalle por SKU con el mismo acomodo que la
+central (almacén sombreado con lo de Odoo arriba y lo contado abajo). Es solo lectura. El botón **Reabrir en
+este teléfono** pide la contraseña de Control Interno y carga esa auditoría al conteo: una tarjeta por SKU con
+lo contado en cada almacén, las existencias se vuelven a pedir a Odoo (las de hoy) y las notas de incidencia
+se conservan; las fotos no se traen. Si el teléfono tenía un conteo sin guardar, pregunta antes de
+reemplazarlo. Lo que se corrija se guarda como un folio nuevo. Las auditorías que solo existen en la hoja
+se cargan con lo que hay ahí.
+
 ## Responsiva de ajustes en PDF
 
 En el Registro de auditorías, al abrir una auditoría, el botón **Responsiva PDF** arma el documento

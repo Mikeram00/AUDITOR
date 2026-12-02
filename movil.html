@@ -221,6 +221,35 @@
   body.cerrada input[data-pz]{pointer-events:none;opacity:.45}
   .candado{display:inline-block;width:11px;height:11px;fill:currentColor;vertical-align:-1px;margin-right:5px}
 
+  /* ---------- Registro de auditorías en el celular (Miguel, 2/12/2026) ---------- */
+  .panel-reg{position:absolute;inset:0;z-index:45;background:var(--blanco);display:flex;flex-direction:column}
+  .panel-reg.oculto{display:none}
+  .pr-cab{background:var(--negro);color:var(--blanco);padding:14px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0}
+  .pr-cab .t{font-size:15px;font-weight:900;text-transform:uppercase;letter-spacing:-.01em}
+  .pr-cab .s{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--gris-osc);margin-top:2px}
+  .pr-cab .icb{margin-left:auto}
+  .pr-cuerpo{flex:1;overflow-y:auto;padding:12px 14px 20px;scrollbar-width:none}
+  .pr-item{border:1px solid var(--linea);border-radius:12px;padding:11px 13px;margin-bottom:9px;cursor:pointer;background:var(--blanco)}
+  .pr-item:active{background:var(--alice)}
+  .pr-item .f{font-weight:800;font-size:13px}
+  .pr-item .m{font-size:11px;color:var(--gris);margin-top:3px;line-height:1.5}
+  .pr-item .n{display:flex;gap:12px;margin-top:6px;font-size:11px;color:var(--gris)}
+  .pr-item .n b{font-weight:800;color:var(--negro)}
+  .pr-item .n b.mal{color:#b00020}
+  .pr-meta{font-size:11px;color:var(--gris);line-height:1.5;margin:0 0 10px}
+  .pr-tabla{width:100%;border-collapse:collapse;font-size:11px}
+  .pr-tabla th{font-size:8.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--gris);text-align:right;padding:6px 3px;border-bottom:1px solid var(--linea);white-space:nowrap}
+  .pr-tabla th:first-child,.pr-tabla td:first-child{text-align:left}
+  .pr-tabla td{padding:7px 3px;border-bottom:1px solid var(--linea);text-align:right;vertical-align:top}
+  .pr-tabla td.sku{font-weight:700;font-size:10px;word-break:break-all;max-width:92px}
+  .pr-tabla td.cont{background:#e6f4ea;font-weight:700}
+  .pr-tabla td.cont small{display:block;color:#1e7a3c;font-weight:700;font-size:10.5px}
+  .pr-tabla td.mal{font-weight:900}
+  .pr-tabla td.bien{color:var(--gris)}
+  .pr-pie{padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--linea);flex-shrink:0;background:var(--blanco)}
+  .pr-pie .b-ancho{margin-bottom:8px}
+  .pr-vacio{text-align:center;padding:44px 18px;color:var(--gris);font-size:12.5px;line-height:1.5}
+
   /* ---------- Aviso flotante ---------- */
   .toast{position:absolute;top:126px;left:16px;right:16px;z-index:40;pointer-events:none;
     opacity:0;transform:translateY(-8px);transition:opacity .18s,transform .18s}
@@ -350,6 +379,9 @@
           <div class="cab-sub" id="cabFecha">Control Interno</div>
         </div>
         <div class="cab-btns">
+          <button class="icb" id="bRegistro" title="Registro de auditorías guardadas">
+            <svg viewBox="0 0 24 24"><path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/></svg>
+          </button>
           <button class="icb" id="bAlta" title="SKU que no está en Odoo">
             <svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
           </button>
@@ -421,6 +453,24 @@
     </div>
 
     <input type="file" id="camara" accept="image/*" capture="environment" style="display:none">
+
+    <!-- Registro de auditorías guardadas (solo lectura; reabrir pide contraseña) -->
+    <div class="panel-reg oculto" id="pRegistro">
+      <div class="pr-cab">
+        <div>
+          <div class="t" id="prTitulo">Registro</div>
+          <div class="s" id="prSub">Auditorías guardadas</div>
+        </div>
+        <button class="icb" id="bPrCerrar" title="Volver al conteo">
+          <svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg>
+        </button>
+      </div>
+      <div class="pr-cuerpo" id="prCuerpo"></div>
+      <div class="pr-pie oculto" id="prPie">
+        <button class="b-ancho" id="bPrReabrir">Reabrir en este teléfono</button>
+        <button class="b-ancho sec" id="bPrLista">Volver a la lista</button>
+      </div>
+    </div>
 
     <!-- modal de incidencia -->
     <div class="modal oculto" id="mIncidencia">
@@ -1347,8 +1397,177 @@ $("bVaciar").addEventListener("click", () => {
   cerrar("mReiniciar"); pintar(); aviso("Lista vacía", "Listo para empezar de nuevo");
 });
 
+// ---------------------------------------------------------------
+// Registro de auditorías en el celular (Miguel, 2/12/2026): lista y detalle de lo guardado, solo lectura.
+// "Reabrir en este teléfono" pide la contraseña y carga esa auditoría al conteo para corregirla.
+// ---------------------------------------------------------------
+let reabrirCargar = null;        // auditoría que se va a cargar al teléfono cuando la contraseña sea correcta
+let regAbierto = null;           // auditoría abierta en el detalle
+const NOMBRE_DE_CODIGO = {};
+Object.keys(CODIGOS).forEach(n => { NOMBRE_DE_CODIGO[CODIGOS[n]] = n; });
+NOMBRE_DE_CODIGO.FLEX = "Amazon Seller Flex"; NOMBRE_DE_CODIGO.MERMA = "Merma";
+const nombreAlmacen = a => NOMBRE_DE_CODIGO[a] || NOMBRE_DE_CODIGO[String(a || "").toUpperCase()] || a;
+const fechaCortaDe = t => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || ""); return m ? m[3] + "/" + m[2] + "/" + m[1] : (t || ""); };
+
+$("bRegistro").addEventListener("click", abrirRegistroMovil);
+$("bPrCerrar").addEventListener("click", () => $("pRegistro").classList.add("oculto"));
+$("bPrLista").addEventListener("click", abrirRegistroMovil);
+
+async function abrirRegistroMovil(){
+  regAbierto = null;
+  $("pRegistro").classList.remove("oculto");
+  $("prPie").classList.add("oculto");
+  $("prTitulo").textContent = "Registro";
+  $("prSub").textContent = "Auditorías guardadas";
+  $("prCuerpo").innerHTML = `<div class="pr-vacio">Buscando auditorías guardadas...</div>`;
+  let lista = [];
+  try{
+    const j = await (await fetch("/api/registros")).json();
+    lista = (j && j.registros) || [];
+  } catch(e){
+    $("prCuerpo").innerHTML = `<div class="pr-vacio">Sin conexión con el servidor. Revisa tu internet e intenta de nuevo.</div>`;
+    return;
+  }
+  $("prSub").textContent = lista.length + (lista.length === 1 ? " auditoría guardada" : " auditorías guardadas");
+  if (!lista.length){
+    $("prCuerpo").innerHTML = `<div class="pr-vacio"><b>Todavía no hay auditorías guardadas.</b><br>Cierra una y dale Guardar en el registro.</div>`;
+    return;
+  }
+  $("prCuerpo").innerHTML = lista.map(r => `
+    <div class="pr-item" data-reg="${esc(r.id)}">
+      <div class="f">${esc(r.nombre || r.guardado || "")}</div>
+      <div class="m">${esc(r.fecha_corta || fechaCortaDe(r.fecha || r.guardado || ""))} ${esc(r.hora || (r.guardado || "").slice(11,16))} · contó ${esc(r.quien || "—")}${r.modo ? " · " + esc(r.modo) : ""}</div>
+      <div class="n"><span>SKU <b>${r.skus || r.total_renglones || 0}</b></span>
+        <span>Difieren <b class="${r.con_diferencia ? "mal" : ""}">${r.con_diferencia || 0}</b></span>
+        <span>Incidencias <b>${r.incidencias || 0}</b></span>
+        <span>Sheets <b class="${r.sheets && r.sheets.ok ? "" : "mal"}">${r.sheets && r.sheets.ok ? "Sí" : "No"}</b></span></div>
+    </div>`).join("");
+}
+
+$("prCuerpo").addEventListener("click", e => {
+  const b = e.target.closest("[data-reg]");
+  if (b) verRegistroMovil(b.getAttribute("data-reg"));
+});
+
+async function verRegistroMovil(id){
+  $("prCuerpo").innerHTML = `<div class="pr-vacio">Abriendo la auditoría...</div>`;
+  let r = null;
+  try{
+    const j = await (await fetch("/api/registro?id=" + encodeURIComponent(id))).json();
+    if (!j.ok){ $("prCuerpo").innerHTML = `<div class="pr-vacio">${esc(j.error || "No pude abrir esa auditoría.")}</div>`; return; }
+    r = j.registro;
+  } catch(e){
+    $("prCuerpo").innerHTML = `<div class="pr-vacio">Sin conexión con el servidor. Revisa tu internet e intenta de nuevo.</div>`;
+    return;
+  }
+  regAbierto = r;
+  $("prTitulo").textContent = r.nombre || "Auditoría";
+  $("prSub").textContent = (r.modo || "") + (r.almacenes ? " · " + r.almacenes : "");
+  const porSku = r.por_sku || [];
+  const celda = (f, cod) => {
+    const odoo = f[cod] === "" || f[cod] === undefined || f[cod] === null ? "—" : f[cod];
+    if (!(f.contados || []).includes(cod)) return `<td>${odoo}</td>`;
+    const c = (f.contado_por_almacen || {})[cod];
+    return `<td class="cont">${odoo}${c === undefined ? "" : `<small>${c}</small>`}</td>`;
+  };
+  const filas = porSku.map(f => {
+    const d = f.diferencia, hay = d !== "" && d !== undefined && d !== null;
+    return `<tr><td class="sku">${esc(f.sku || "")}</td>${celda(f, "WH")}${celda(f, "TRANS")}${celda(f, "AMSF")}${celda(f, "ME")}
+      <td><b>${f.contado === "" ? "—" : f.contado}</b></td>
+      <td class="${!hay || d === 0 ? "bien" : "mal"}">${hay ? (d > 0 ? "+" : "") + d : "—"}</td></tr>`;
+  }).join("");
+  const aud = r.auditado || {};
+  $("prCuerpo").innerHTML = `
+    <p class="pr-meta">Guardada el ${esc(r.guardado || "")} · contó ${esc(r.quien || "—")} · ${r.piezas_contadas || 0} piezas contadas
+      ${aud.nombre ? " · auditado " + esc(aud.nombre) + (aud.firma ? " (firmó)" : "") : ""}
+      ${r.responsiva && r.responsiva.url ? ` · <a href="${esc(r.responsiva.url)}" target="_blank">responsiva</a>` : ""}
+      ${String(r.id || "").indexOf("hoja-") === 0 ? "<br>Esta auditoría solo existe en la hoja del Sheets: sin fotos ni firma." : ""}</p>
+    <table class="pr-tabla"><thead><tr><th>SKU</th><th>WH</th><th>TRANS</th><th>FLEX</th><th>MERMA</th><th>Cont.</th><th>Dif.</th></tr></thead>
+    <tbody>${filas || `<tr><td colspan="7" class="pr-vacio">Sin renglones</td></tr>`}</tbody></table>
+    <p class="pr-meta" style="margin-top:10px">En el almacén sombreado: arriba lo disponible en Odoo al contar, abajo lo contado.</p>`;
+  $("prPie").classList.remove("oculto");
+  $("prCuerpo").scrollTop = 0;
+}
+
+// "Reabrir en este teléfono": contraseña primero; con ella se carga la auditoría al conteo.
+$("bPrReabrir").addEventListener("click", () => {
+  if (!regAbierto) return;
+  if (auditoriaDia.length && !cerrada && !(ultimoRegistro && ultimoRegistro.nombre)){
+    if (!confirm("Tienes un conteo sin guardar en este teléfono. ¿Lo reemplazo por " + (regAbierto.nombre || "esta auditoría") + "?")) return;
+  }
+  reabrirCargar = regAbierto;
+  $("reabrirClave").value = "";
+  $("reabrirAviso").style.display = "none";
+  $("reabrirSub").textContent = regAbierto.nombre || "Solo Control Interno";
+  abrir("mReabrir");
+  setTimeout(() => $("reabrirClave").focus(), 50);
+});
+
+// Carga una auditoría guardada al conteo del teléfono: una tarjeta por SKU con lo contado en cada almacén.
+// Las existencias se vuelven a pedir a Odoo (lo de hoy), igual que al escanear; lo contado es lo guardado.
+async function cargarAuditoria(reg){
+  const grupos = new Map();
+  (reg.renglones || []).forEach(x => {
+    const sku = String(x.sku || "").trim().toUpperCase();
+    if (!sku) return;
+    if (!grupos.has(sku)) grupos.set(sku, {sku, conteos: {}, nota: "", fotoUrl: "", quien: x.quien || ""});
+    const g = grupos.get(sku);
+    if (x.almacen){
+      const alm = nombreAlmacen(x.almacen);
+      g.conteos[alm] = (g.conteos[alm] || 0) + (x.contado || 0);
+    } else if (x.contado){
+      g.sinAlmacen = (g.sinAlmacen || 0) + x.contado;   // auditorías viejas de la hoja sin almacén
+    }
+    if (x.nota && !g.nota) g.nota = x.nota;
+    if ((x.fotoUrl || x.fotoArchivo) && !g.fotoUrl) g.fotoUrl = x.fotoUrl || ("/" + x.fotoArchivo);
+  });
+  if (!grupos.size){ aviso("No hay renglones", "Esa auditoría no trae SKU"); return; }
+  $("pRegistro").classList.add("oculto");
+  aviso("Cargando " + grupos.size + " SKU", "Preguntando a Odoo las existencias de hoy...", 6000);
+  auditoriaDia.length = 0;
+  cerrada = false; aplicarCierre();
+  filtro = "todos"; marcarFiltro();
+  let conOdoo = 0;
+  const skus = [...grupos.keys()];
+  for (const sku of skus.slice().reverse()){           // al revés para que el primero quede arriba
+    const g = grupos.get(sku);
+    let d = null;
+    if (EN_VIVO){
+      try{
+        const j = await (await fetch("/api/sku?sku=" + encodeURIComponent(sku))).json();
+        if (j.ok){ d = {nombre: j.nombre, metros: j.metros || 0, almacenes: j.almacenes, kit: j.kit || ""}; conOdoo++; }
+      } catch(e){ d = null; }
+    } else {
+      d = CATALOGO[sku] || null;
+    }
+    const porPaquete = paqueteDe(sku);
+    const fila = {id: siguienteId++, sku, nombre: d ? d.nombre : "(sin datos de Odoo)", almacen: null,
+      almacenes: (d && d.almacenes) || almacenesVacios(), porPaquete, paso: porPaquete || 1,
+      aMano: 0, disponible: 0, enSalida: 0, metros: d ? (d.metros || 0) : 0, kitNota: d ? (d.kit || "") : "",
+      contado: 0, ts: Date.now(), fuera: !d, conteos: Object.assign({}, g.conteos)};
+    if (g.nota) fila.nota = g.nota;
+    if (g.fotoUrl) fila.fotoUrl = g.fotoUrl;
+    const alms = Object.keys(fila.conteos);
+    if (!alms.length && g.sinAlmacen){ fila.conteos["Almacén General"] = g.sinAlmacen; alms.push("Almacén General"); }
+    if (alms.length){
+      aplicarAlmacen(fila, alms[0]);
+      fila.contado = fila.conteos[alms[0]] || 0;
+    }
+    auditoriaDia.unshift(fila);
+  }
+  if (reg.quien && reg.quien !== "—") $("quien").value = reg.quien;
+  ultimoRegistro = {nombre: reg.nombre || "", guardado: reg.guardado || "", renglones: (reg.renglones || []).length};
+  pintar();
+  respaldar();
+  beep("scan");
+  aviso((reg.nombre || "Auditoría") + " cargada", skus.length + " SKU con lo contado" +
+        (EN_VIVO && conOdoo < skus.length ? " · " + (skus.length - conOdoo) + " sin datos de Odoo" : "") +
+        ". Corrige lo que haga falta y guárdala: sale con folio nuevo.", 6000);
+}
+
 // Reabrir una auditoría cerrada: la contraseña la revisa el servidor, no va en la página.
 $("bReabrir").addEventListener("click", () => {
+  reabrirCargar = null;
   $("reabrirClave").value = "";
   $("reabrirAviso").style.display = "none";
   $("reabrirSub").textContent = ultimoRegistro && ultimoRegistro.nombre ? ultimoRegistro.nombre : "Solo Control Interno";
@@ -1367,10 +1586,15 @@ $("bReabrirOk").addEventListener("click", async () => {
       body: JSON.stringify({clave: clave})
     })).json();
     if (j.ok){
-      cerrada = false; aplicarCierre(); respaldar();
       cerrar("mReabrir");
-      beep("scan");
-      aviso("Auditoría reabierta", "Puedes volver a contar. Al guardarla otra vez se crea un folio nuevo.", 4000);
+      if (reabrirCargar){                 // vino desde el Registro: se carga esa auditoría al teléfono
+        const reg = reabrirCargar; reabrirCargar = null;
+        cargarAuditoria(reg);
+      } else {
+        cerrada = false; aplicarCierre(); respaldar();
+        beep("scan");
+        aviso("Auditoría reabierta", "Puedes volver a contar. Al guardarla otra vez se crea un folio nuevo.", 4000);
+      }
     } else {
       av.textContent = /ruta desconocida/i.test(j.error || "")
         ? "El servidor todavía no sabe reabrir. Hay que desplegar la versión nueva en Render."
