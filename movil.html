@@ -2010,6 +2010,11 @@ async function guardarRegistro(auditado){
       } else if (j.responsiva && j.responsiva.error){
         msg += " La responsiva no se guardó en Drive: " + j.responsiva.error;
       }
+      // El nombre y la firma del auditado solo viven en el archivo de Drive: si no se guardó, hay que saberlo ya.
+      if (j.drive && !j.drive.ok){
+        msg += ' <b style="color:#b00020">OJO: la auditoría NO se guardó en Drive (' + esc(j.drive.error || "") +
+               '). El nombre y la firma del auditado se perderían; avisa a Control Interno antes de reiniciar.</b>';
+      }
       $("notaExcel").innerHTML = msg;
       ultimoRegistro = {nombre: j.nombre || "", guardado: j.guardado || "", renglones: reales.length};
       cerrada = true;                       // candado: ya está en el registro, nadie la mueve sin contraseña
