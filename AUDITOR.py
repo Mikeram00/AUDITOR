@@ -878,6 +878,14 @@ def filas_responsiva(registro, todo=False):
     return out
 
 
+# Clausula que va en toda responsiva, antes de las firmas (pedida por Miguel el 2/12/2026).
+CLAUSULA_AJUSTES = (
+    "La presente auditoría queda sujeta a cualquier ajuste, aclaración o corrección posterior que resulte de la "
+    "revisión de los conteos o de los movimientos de inventario, siempre con el consentimiento de ambas partes, "
+    "Control Interno y Almacén. Ningún ajuste derivado de este documento se aplicará en Odoo sin la conformidad "
+    "de las dos áreas, y toda modificación quedará registrada con su folio, fecha y responsables.")
+
+
 def responsiva_pdf(registro, todo=False):
     """Devuelve (bytes del PDF, folio). Necesita reportlab (viene en requirements.txt)."""
     import io
@@ -1046,8 +1054,14 @@ def responsiva_pdf(registro, todo=False):
         bloque.append(Spacer(1, 10))
         return bloque
 
+    # Clausula de ajustes (Miguel, 2/12/2026): la auditoria queda sujeta a ajustes posteriores, siempre
+    # con el consentimiento de las dos partes. Va pegada a las firmas para que se firme con ella a la vista.
+    st_clausula_t = ParagraphStyle("ct", fontName="Helvetica-Bold", fontSize=8.5, leading=11, spaceAfter=2)
     auditado = registro.get("auditado") or {}
     firmas = []
+    firmas.append(Paragraph("Condiciones de la auditoría", st_clausula_t))
+    firmas.append(Paragraph(CLAUSULA_AJUSTES, st_texto))
+    firmas.append(Spacer(1, 6))
     firmas += bloque_firma_ci()
     if auditado.get("nombre"):
         firmas += bloque_firma_auditado(auditado)

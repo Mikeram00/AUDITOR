@@ -90,8 +90,11 @@ se cargan con lo que hay ahí.
 En el Registro de auditorías, al abrir una auditoría, el botón **Responsiva PDF** arma el documento
 formal de los ajustes: folio `RESP-CI-AAAAMMDD-P#`, datos de la auditoría, la tabla de renglones
 que difieren (SKU, producto, almacén, disponible en Odoo, contado, diferencia e incidencia con
-enlace a la foto) y los dos bloques de firma: Control Interno y Almacén.
-La casilla "todos los renglones" incluye también los que cuadraron.
+enlace a la foto), la cláusula **Condiciones de la auditoría** (la auditoría queda sujeta a cualquier
+ajuste posterior con el consentimiento de ambas partes, Control Interno y Almacén; el texto vive en
+`CLAUSULA_AJUSTES` en `AUDITOR.py`) y los dos bloques de firma: Control Interno y Almacén.
+La casilla "todos los renglones" incluye también los que cuadraron. El texto de enterado que firma el
+auditado en el celular repite la misma condición en una línea.
 
 El PDF se abre en otra pestaña para verlo o imprimirlo y, al mismo tiempo, se guarda en la carpeta
 de Drive **AUDITOR - RESPONSIVAS**; el enlace queda en el registro y en la columna Responsiva de la
