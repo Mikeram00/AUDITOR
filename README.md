@@ -21,7 +21,8 @@ guardada se manda también al Google Sheets de auditorías y se guarda completa 
 Todo pasa por el recibidor de Apps Script (`RECIBIDOR SHEETS.gs.txt`, versión 6):
 
 - **Pestaña AUDITORIAS**: un renglón por SKU. Columnas: Fecha, SKU, WH, TRANS, FLEX, MERMA
-  (lo que Odoo tenía a la mano en cada almacén al contar; los almacenes que sí se contaron
+  (lo que Odoo tenía disponible para uso en cada almacén al contar, es decir a la mano menos lo
+  reservado, cambio del 2/12/2026; los almacenes que sí se contaron
   quedan sombreados en verde), Contado (suma de lo contado), Diferencia (Contado menos la suma
   de WH, TRANS, FLEX y MERMA), Quién contó, Incidencia, Auditoría (folio) y Foto (enlace a
   Drive, columna L). Si un SKU se contó en WH y en TRANS, va en un solo renglón.

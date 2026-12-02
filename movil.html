@@ -1870,13 +1870,14 @@ async function guardarRegistro(auditado){
   auditoriaDia.forEach(r => { r.quien = quien; });
   reales.forEach(r => { r.quien = quien; });
   // Al registro va un renglón por almacén contado; el detalle de todos los almacenes se queda en la pantalla.
-  // "existencias" lleva lo que Odoo tenía a la mano en cada almacén al momento de contar (para el Sheets).
+  // "existencias" lleva lo que Odoo tenía DISPONIBLE PARA USO en cada almacén al momento de contar
+  // (a la mano menos lo reservado; Miguel, 2/12/2026). Va al Sheets y a la pantalla del Registro.
   const filasRegistro = reales.map(r => {
     const copia = Object.assign({}, r);
     copia.existencias = {};
     ALMACENES.forEach(a => {
       const w = r.almacenes && r.almacenes[a];
-      copia.existencias[CODIGOS[a] || a] = (w && w.aMano) || 0;
+      copia.existencias[CODIGOS[a] || a] = w ? (w.disponible !== undefined ? w.disponible : (w.aMano || 0)) : 0;
     });
     delete copia.almacenes;
     delete copia.conteos;

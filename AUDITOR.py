@@ -412,7 +412,8 @@ CODIGO_DE_ALMACEN.update({k: k for k in ALMACENES})
 # Acomodo de la pestaña AUDITORIAS (Miguel, 1/12/2026 por la tarde), un renglon por SKU:
 # A Fecha, B SKU, C WH, D TRANS, E FLEX, F MERMA, G Contado, H Diferencia,
 # I Quien conto, J Incidencia, K Auditoria, L Foto (la pega el recibidor).
-# C a F = lo que Odoo tenia a la mano en cada almacen al contar (los contados se sombrean).
+# C a F = lo que Odoo tenia DISPONIBLE PARA USO en cada almacen al contar (a la mano menos lo
+#         reservado; Miguel, 2/12/2026), los contados se sombrean.
 # Contado = suma de lo contado en los almacenes contados.
 # Diferencia = Contado - (WH + TRANS + FLEX + MERMA), como lo definio Miguel en la hoja.
 COLUMNAS_ALMACEN = {"WH": 3, "TRANS": 4, "AMSF": 5, "ME": 6}
@@ -433,8 +434,14 @@ def entero_si_se_puede(v):
         return v
 
 
+def disponible_de(r):
+    """Lo disponible para uso del renglon (a la mano menos reservado); si no viene, lo a la mano."""
+    d = r.get("disponible")
+    return d if d is not None else (r.get("aMano") or 0)
+
+
 def completar_existencias(renglones):
-    """Deja en cada renglon 'existencias' = {WH: a la mano, TRANS: ..., AMSF: ..., ME: ...}.
+    """Deja en cada renglon 'existencias' = {WH: disponible para uso, TRANS: ..., AMSF: ..., ME: ...}.
     El celular ya lo manda; si no viene (vista de computadora o pagina vieja) se pregunta a
     Odoo una vez por SKU. Solo lectura."""
     por_sku = {}
@@ -453,13 +460,14 @@ def completar_existencias(renglones):
                     c = consultar_sku(sku)
                     if c.get("ok"):
                         for nom, w in (c.get("almacenes") or {}).items():
-                            ex[codigo_almacen(nom)] = entero_si_se_puede(w.get("aMano") or 0)
+                            disp = w.get("disponible")
+                            ex[codigo_almacen(nom)] = entero_si_se_puede((disp if disp is not None else w.get("aMano")) or 0)
                 except Exception:
                     ex = {}
             por_sku[sku] = ex
         ex = dict(por_sku[sku])
         if r.get("almacen"):          # lo del almacen contado es lo mas fresco
-            ex[codigo_almacen(r.get("almacen"))] = r.get("aMano") or 0
+            ex[codigo_almacen(r.get("almacen"))] = disponible_de(r)
         r["existencias"] = ex
     return renglones
 
@@ -491,7 +499,7 @@ def filas_para_sheets(registro):
         for _, r in rs:
             if r.get("almacen"):
                 cod = codigo_almacen(r.get("almacen"))
-                ex[cod] = r.get("aMano") or 0
+                ex[cod] = disponible_de(r)
                 contados[cod] = contados.get(cod, 0) + (r.get("contado") or 0)
         if contados:
             total_odoo = sum(ex.get(c) or 0 for c in ORDEN_ALMACENES)
@@ -1109,7 +1117,7 @@ def guardar_registro(datos):
         "total_renglones": len(renglones),
         "skus": len({(r.get("sku") or "").strip().upper() for r in renglones if r.get("sku")}),
         "con_diferencia": sum(1 for r in renglones
-                              if (r.get("contado") or 0) != (r.get("aMano") or 0)),
+                              if (r.get("contado") or 0) != disponible_de(r)),
         "piezas_contadas": sum((r.get("contado") or 0) for r in renglones),
         "incidencias": sum(1 for r in renglones if r.get("nota") or r.get("fotoArchivo")),
     }
