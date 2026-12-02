@@ -16,6 +16,9 @@ services:
         value: "3.13.4"
       - key: PYTHONUNBUFFERED
         value: "1"
+      # Hora de Mexico para fechas y horas de auditorias y responsivas (Render corre en hora universal).
+      - key: TZ
+        value: "America/Mexico_City"
       # Llave de Odoo (usuario de solo lectura). Se capturan en el panel de Render.
       - key: ODOO_URL
         sync: false
