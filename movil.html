@@ -209,6 +209,18 @@
   .b-cerrar:active{opacity:.85}
   .barrita{width:112px;height:4px;background:var(--negro);opacity:.22;border-radius:999px;margin:9px auto 0}
 
+  /* ---------- Auditoría cerrada (Miguel, 2/12/2026): guardada en el registro, nadie la mueve sin contraseña ---------- */
+  .barra-cerrada{width:100%;padding:11px 12px 11px 16px;border:1px solid var(--negro);background:var(--blanco);color:var(--negro);
+    border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .barra-cerrada .tx{font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+  .barra-cerrada .tx small{display:block;font-size:10px;font-weight:500;letter-spacing:.05em;text-transform:none;color:var(--gris);margin-top:2px}
+  .barra-cerrada button{flex:0 0 auto;padding:9px 13px;border:1px solid var(--negro);background:var(--negro);color:var(--blanco);
+    border-radius:8px;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+  body.cerrada .busca,body.cerrada .continuo,body.cerrada .ayuda-alm,body.cerrada #bAlta,body.cerrada .b-cerrar{display:none}
+  body.cerrada .cbtn,body.cerrada .incbtn,body.cerrada .borrarbtn,body.cerrada .paqbtn,body.cerrada .desglose .alm,
+  body.cerrada input[data-pz]{pointer-events:none;opacity:.45}
+  .candado{display:inline-block;width:11px;height:11px;fill:currentColor;vertical-align:-1px;margin-right:5px}
+
   /* ---------- Aviso flotante ---------- */
   .toast{position:absolute;top:126px;left:16px;right:16px;z-index:40;pointer-events:none;
     opacity:0;transform:translateY(-8px);transition:opacity .18s,transform .18s}
@@ -401,6 +413,10 @@
         <span class="tx">Cerrar auditoría</span>
         <span class="ex">Excel</span>
       </button>
+      <div class="barra-cerrada oculto" id="barraCerrada">
+        <span class="tx"><svg class="candado" viewBox="0 0 24 24"><path d="M17 9V7a5 5 0 0 0-10 0v2H5v12h14V9zm-8-2a3 3 0 0 1 6 0v2H9zm3 11a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>Auditoría cerrada<small id="cerradaNombre">Guardada en el registro</small></span>
+        <button id="bReabrir">Reabrir</button>
+      </div>
       <div class="barrita"></div>
     </div>
 
@@ -542,6 +558,22 @@
       </div>
     </div>
 
+    <!-- modal reabrir una auditoría cerrada (solo con la contraseña de Control Interno) -->
+    <div class="modal oculto" id="mReabrir">
+      <div class="modal-caja">
+        <div class="modal-tit">Reabrir auditoría</div>
+        <div class="modal-sub" id="reabrirSub">Solo Control Interno</div>
+        <p class="nota-m" style="margin-top:12px">Esta auditoría ya está guardada en el registro y en el Sheets. Al reabrirla se puede volver a contar; cuando la guardes otra vez se crea un folio nuevo y el anterior se borra desde la central.</p>
+        <div class="campo-m">
+          <label for="reabrirClave">Contraseña</label>
+          <input id="reabrirClave" type="password" autocomplete="off" placeholder="Contraseña de Control Interno">
+        </div>
+        <p class="nota-m" id="reabrirAviso" style="display:none;color:#b00020;font-weight:600"></p>
+        <button class="b-ancho" id="bReabrirOk">Reabrir la auditoría</button>
+        <button class="b-ancho sec" data-cerrar="mReabrir">Cancelar</button>
+      </div>
+    </div>
+
   </div>
 </div>
 
@@ -631,6 +663,22 @@ const auditoriaDia = [];
 let siguienteId = 1;
 // Última auditoría que este conteo ya guardó en el registro (para avisar si se recupera después)
 let ultimoRegistro = null;
+// Auditoría cerrada (Miguel, 2/12/2026): después de Guardar en el registro el conteo queda con candado.
+// Solo se vuelve a mover con la contraseña de Control Interno (la revisa el servidor en /api/reabrir).
+let cerrada = false;
+function aplicarCierre(){
+  document.body.classList.toggle("cerrada", cerrada);
+  $("barraCerrada").classList.toggle("oculto", !cerrada);
+  $("cerradaNombre").textContent = cerrada && ultimoRegistro && ultimoRegistro.nombre
+    ? ultimoRegistro.nombre + " · guardada en el registro" : "Guardada en el registro";
+}
+// Devuelve true y avisa si el conteo está cerrado; se llama antes de cualquier cambio.
+function bloqueada(){
+  if (!cerrada) return false;
+  beep("nuevo");
+  aviso("Auditoría cerrada", "Ya está guardada. Para cambiarla toca Reabrir y pon la contraseña de Control Interno.", 3500);
+  return true;
+}
 // SKU que vienen en paquete y cuántas piezas trae cada paquete
 const FAMILIAS_PAQUETE = /TAPFOM|YOG/i;
 const PIEZAS_POR_PAQUETE = 20;
@@ -757,6 +805,7 @@ function subirTarjeta(r){
 }
 
 function elegirAlmacen(id, alm){
+  if (bloqueada()) return;
   const i = porId(id);
   if (i === -1) return;
   const r = auditoriaDia[i];
@@ -935,6 +984,7 @@ $("sug").addEventListener("click", e => {
   const sku = b.getAttribute("data-sug");
   cerrarSug();
   $("sku").value = "";
+  if (bloqueada()) return;
   registrar(sku);
 });
 
@@ -946,10 +996,12 @@ $("sku").addEventListener("keydown", e => {
   if (e.key !== "Enter") return;
   e.preventDefault();
   cerrarSug();
+  if (bloqueada()){ $("sku").value = ""; return; }
   registrar($("sku").value);
   $("sku").value = "";
 });
 $("bEscanear").addEventListener("click", () => {
+  if (bloqueada()) return;
   if (EN_VIVO){
     const v = $("sku").value.trim();
     if (!v){ aviso("Escribe o escanea un SKU", "El lector también sirve: dispara y dale Enter"); $("sku").focus(); return; }
@@ -975,6 +1027,7 @@ function sinAlmacen(r){
   aviso("Primero elige el almacén", "Toca WH, TRANS, AMSF o ME en la tarjeta de " + r.sku);
 }
 function cambiar(id, signo){
+  if (bloqueada()) return;
   const i = porId(id);
   if (i === -1) return;
   const r = auditoriaDia[i];
@@ -985,6 +1038,7 @@ function cambiar(id, signo){
   pintar();
 }
 function fijar(id, valor){
+  if (bloqueada()){ pintar(); return; }
   const i = porId(id);
   if (i === -1) return;
   const r = auditoriaDia[i];
@@ -1006,6 +1060,7 @@ $("lista").addEventListener("click", e => {
 $("lista").addEventListener("click", e => {
   const b = e.target.closest("[data-paso]");
   if (!b) return;
+  if (bloqueada()) return;
   const i = porId(b.getAttribute("data-id"));
   if (i === -1) return;
   const r = auditoriaDia[i];
@@ -1137,6 +1192,7 @@ $("lista").addEventListener("click", e => {
 });
 
 function abrirIncidencia(id){
+  if (bloqueada()) return;
   const i = porId(id);
   if (i === -1) return;
   const r = auditoriaDia[i];
@@ -1245,7 +1301,7 @@ $("altaAlm").addEventListener("click", e => {
   pintarAltaAlm();
 });
 
-$("bAlta").addEventListener("click", () => { $("altaSku").value = ""; $("altaPz").value = 1; pintarAltaAlm(); abrir("mAlta"); });
+$("bAlta").addEventListener("click", () => { if (bloqueada()) return; $("altaSku").value = ""; $("altaPz").value = 1; pintarAltaAlm(); abrir("mAlta"); });
 $("bGuardarAlta").addEventListener("click", () => {
   const sku = $("altaSku").value.trim().toUpperCase();
   if (!sku){ aviso("Falta el SKU", "Escribe la referencia interna"); return; }
@@ -1279,13 +1335,53 @@ $("bGuardarAlta").addEventListener("click", () => {
 });
 
 $("bReiniciar").addEventListener("click", () => abrir("mReiniciar"));
+// Reiniciar arranca una auditoría nueva: se quita el candado y se olvida el folio anterior.
 $("bCeros").addEventListener("click", () => {
   auditoriaDia.forEach(r => { r.contado = 0; Object.keys(conteosDe(r)).forEach(a => { r.conteos[a] = 0; }); });
+  cerrada = false; ultimoRegistro = null; aplicarCierre();
   cerrar("mReiniciar"); pintar(); aviso("Piezas en cero", "Los SKU siguen en la lista");
 });
 $("bVaciar").addEventListener("click", () => {
   auditoriaDia.length = 0;
+  cerrada = false; ultimoRegistro = null; aplicarCierre();
   cerrar("mReiniciar"); pintar(); aviso("Lista vacía", "Listo para empezar de nuevo");
+});
+
+// Reabrir una auditoría cerrada: la contraseña la revisa el servidor, no va en la página.
+$("bReabrir").addEventListener("click", () => {
+  $("reabrirClave").value = "";
+  $("reabrirAviso").style.display = "none";
+  $("reabrirSub").textContent = ultimoRegistro && ultimoRegistro.nombre ? ultimoRegistro.nombre : "Solo Control Interno";
+  abrir("mReabrir");
+  setTimeout(() => $("reabrirClave").focus(), 50);
+});
+$("reabrirClave").addEventListener("keydown", e => { if (e.key === "Enter") $("bReabrirOk").click(); });
+$("bReabrirOk").addEventListener("click", async () => {
+  const clave = $("reabrirClave").value;
+  const av = $("reabrirAviso");
+  if (!clave){ av.textContent = "Escribe la contraseña."; av.style.display = ""; return; }
+  $("bReabrirOk").textContent = "Revisando...";
+  try{
+    const j = await (await fetch("/api/reabrir", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({clave: clave})
+    })).json();
+    if (j.ok){
+      cerrada = false; aplicarCierre(); respaldar();
+      cerrar("mReabrir");
+      beep("scan");
+      aviso("Auditoría reabierta", "Puedes volver a contar. Al guardarla otra vez se crea un folio nuevo.", 4000);
+    } else {
+      av.textContent = /ruta desconocida/i.test(j.error || "")
+        ? "El servidor todavía no sabe reabrir. Hay que desplegar la versión nueva en Render."
+        : (j.error || "Contraseña incorrecta.");
+      av.style.display = "";
+      $("reabrirClave").value = ""; $("reabrirClave").focus();
+    }
+  } catch(e){
+    av.textContent = "Sin conexión con el servidor. Revisa tu internet e intenta de nuevo."; av.style.display = "";
+  }
+  $("bReabrirOk").textContent = "Reabrir la auditoría";
 });
 
 // ---------------------------------------------------------------
@@ -1300,6 +1396,7 @@ $("lista").addEventListener("click", e => {
 });
 
 function abrirBorrar(id){
+  if (bloqueada()) return;
   const i = porId(id);
   if (i === -1) return;
   const r = auditoriaDia[i];
@@ -1530,7 +1627,7 @@ function pintarRespaldo(texto, mal){
 function paqueteRespaldo(sinFotos){
   const renglones = JSON.parse(JSON.stringify(auditoriaDia));
   if (sinFotos) renglones.forEach(r => { delete r.foto; });
-  return {version: 1, fecha: hoy, guardado: Date.now(), siguienteId, ultimoRegistro,
+  return {version: 1, fecha: hoy, guardado: Date.now(), siguienteId, ultimoRegistro, cerrada,
           sinFotos: !!sinFotos, renglones};
 }
 
@@ -1596,13 +1693,18 @@ async function recuperarRespaldo(){
   auditoriaDia.forEach(r => { if (Number(r.id) >= mayor) mayor = Number(r.id) + 1; });
   siguienteId = mayor;
   ultimoRegistro = p.ultimoRegistro || null;
+  cerrada = !!p.cerrada;
+  aplicarCierre();
   pintar();
 
   const n = auditoriaDia.length;
   const cuando = p.fecha === hoy ? "" : " del " + fechaDe(p.fecha);
   let detalle = n + " SKU seguían en este teléfono";
   if (p.sinFotos) detalle += " (las fotos no cupieron en el respaldo)";
-  if (ultimoRegistro && ultimoRegistro.nombre){
+  if (cerrada){
+    detalle = "Auditoría cerrada" + (ultimoRegistro && ultimoRegistro.nombre ? ": " + ultimoRegistro.nombre : "") +
+              ". Para contar otra cosa usa Reiniciar; para cambiarla, Reabrir con contraseña.";
+  } else if (ultimoRegistro && ultimoRegistro.nombre){
     detalle = "Ojo: este conteo ya se guardó como " + ultimoRegistro.nombre +
               ". Si vas a contar otra cosa, usa Reiniciar y vacía la lista.";
   } else if (cuando){
@@ -1910,6 +2012,8 @@ async function guardarRegistro(auditado){
       }
       $("notaExcel").innerHTML = msg;
       ultimoRegistro = {nombre: j.nombre || "", guardado: j.guardado || "", renglones: reales.length};
+      cerrada = true;                       // candado: ya está en el registro, nadie la mueve sin contraseña
+      aplicarCierre();
       respaldar();
       cerrar("mResumen");
       aviso(j.nombre || "Auditoría guardada",

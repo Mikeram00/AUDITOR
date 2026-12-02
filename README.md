@@ -44,6 +44,17 @@ Contado, Diferencia, Quién contó, Incidencia y Foto. El programa arma ese resu
 con las existencias por almacén y el sombreado tal como quedaron en la hoja, así se ve lo que Odoo
 tenía al contar y no lo de hoy; solo si no trae existencias se piden a Odoo en ese momento, solo lectura.
 
+## Auditoría cerrada y reabrir con contraseña
+
+Al tocar **Guardar en el registro** en el celular, la auditoría queda cerrada: se esconde la captura y los
+botones de contar, incidencia y borrar se apagan, y abajo aparece la barra "Auditoría cerrada" con el folio.
+Así nadie le mueve a un conteo que ya está en el registro y en el Sheets. El botón **Reabrir** pide la
+contraseña de Control Interno; la revisa el servidor en `/api/reabrir` (variable `AUDITOR_CLAVE_REABRIR` en
+Render; si no está, usa la misma de borrar, `AUDITOR_CLAVE_BORRAR`). Reabierta, se puede volver a contar y al
+guardarla otra vez se crea un folio nuevo (P2, P3...); la anterior se borra desde la central si ya no sirve.
+Reiniciar (piezas en cero o vaciar la lista) arranca una auditoría nueva y quita el candado. El estado
+cerrado se guarda con el respaldo del teléfono, así que sobrevive a cerrar la app.
+
 ## Responsiva de ajustes en PDF
 
 En el Registro de auditorías, al abrir una auditoría, el botón **Responsiva PDF** arma el documento

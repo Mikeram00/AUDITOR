@@ -35,6 +35,9 @@ services:
         sync: false
       - key: AUDITOR_CLAVE_BORRAR
         sync: false
+      # Contrasena para reabrir en el celular una auditoria ya guardada (si falta, usa la de borrar).
+      - key: AUDITOR_CLAVE_REABRIR
+        sync: false
       # Firma automatica de Control Interno en la responsiva: nombre y PNG de la firma en base64.
       - key: AUDITOR_FIRMANTE
         sync: false

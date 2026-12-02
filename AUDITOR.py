@@ -60,6 +60,9 @@ CODIGO_DE_ACCESO = os.environ.get("AUDITOR_CODIGO", "2026")
 # Contraseña que se pide para borrar una auditoría del registro.
 # En la nube se toma de la variable AUDITOR_CLAVE_BORRAR.
 CLAVE_PARA_BORRAR = os.environ.get("AUDITOR_CLAVE_BORRAR", "cer0cer0")
+# Contraseña para reabrir en el celular una auditoria ya guardada (Miguel, 2/12/2026).
+# Si no se define AUDITOR_CLAVE_REABRIR en Render, se usa la misma que para borrar.
+CLAVE_PARA_REABRIR = os.environ.get("AUDITOR_CLAVE_REABRIR") or CLAVE_PARA_BORRAR
 # ---------------------------------------------------------------------------
 
 # True cuando corre en Render (Render define la variable RENDER). También se
@@ -1436,6 +1439,18 @@ class Manejador(SimpleHTTPRequestHandler):
         self.cookie_nueva = False
         if not self._autorizado(ruta):
             return self._pedir_codigo()
+        # El celular pide permiso para reabrir una auditoria cerrada; la contraseña se revisa aqui.
+        if ruta.path == "/api/reabrir":
+            try:
+                largo = int(self.headers.get("Content-Length") or 0)
+                datos = json.loads(self.rfile.read(largo).decode("utf-8")) if largo else {}
+            except Exception:
+                datos = {}
+            if (datos.get("clave") or "") != CLAVE_PARA_REABRIR:
+                print("  Intento de reabrir con contraseña incorrecta.")
+                return self._json({"ok": False, "error": "Contraseña incorrecta."})
+            print("  Auditoría reabierta en el celular.")
+            return self._json({"ok": True})
         # Pasa una auditoria ya pegada en la hoja a "disponible para uso" (lo que Odoo tiene ahora).
         if ruta.path == "/api/corregir_existencias":
             try:
