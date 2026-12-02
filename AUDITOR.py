@@ -531,11 +531,22 @@ def renglones_por_sku(registro):
     columna_a_codigo = {v: k for k, v in COLUMNAS_ALMACEN.items()}
     contados_por_fila = {m["fila"]: [columna_a_codigo[c] for c in m["columnas"]] for m in marcas}
     fotos_por_sku = {}
+    # Lo contado en cada almacen (para mostrarlo abajo de lo de Odoo, Miguel 2/12/2026) y los almacenes
+    # que la hoja trae sombreados cuando la auditoria se reconstruye desde el Sheets.
+    contado_por_sku = {}
+    sombreados_por_sku = {}
     for r in registro.get("renglones") or []:
         sku = (r.get("sku") or "").strip().upper()
         url = r.get("fotoUrl") or ("/" + r["fotoArchivo"] if r.get("fotoArchivo") else "")
         if url:
             fotos_por_sku.setdefault(sku, []).append(url)
+        if r.get("almacen"):
+            cod = codigo_almacen(r.get("almacen"))
+            d = contado_por_sku.setdefault(sku, {})
+            d[cod] = entero_si_se_puede(d.get(cod, 0) + (r.get("contado") or 0))
+        for cod in r.get("contados") or []:
+            if cod not in sombreados_por_sku.setdefault(sku, []):
+                sombreados_por_sku[sku].append(cod)
     # Auditorias viejas reconstruidas desde la hoja: traen contado y "a la mano" pero no el almacen.
     sin_almacen = {}
     for r in registro.get("renglones") or []:
@@ -550,10 +561,19 @@ def renglones_por_sku(registro):
         if contado == "" and sku in sin_almacen:
             contado = entero_si_se_puede(sin_almacen[sku]["contado"])
             diferencia = entero_si_se_puede(contado - sin_almacen[sku]["aMano"])
+        contados = list(contados_por_fila.get(n, []))
+        for cod in sombreados_por_sku.get(sku, []):
+            if cod not in contados:
+                contados.append(cod)
+        por_almacen = dict(contado_por_sku.get(sku, {}))
+        # Varios almacenes sombreados en la hoja y un solo total: el conteo se muestra abajo del primero.
+        if not por_almacen and contados and contado != "":
+            por_almacen[contados[0]] = contado
         salida.append({
             "sku": sku,
             "WH": f[2], "TRANS": f[3], "AMSF": f[4], "ME": f[5],
-            "contados": contados_por_fila.get(n, []),
+            "contados": contados,
+            "contado_por_almacen": por_almacen,
             "contado": contado, "diferencia": diferencia,
             "quien": f[8], "incidencia": f[9],
             "fotos": fotos_por_sku.get(sku, []),

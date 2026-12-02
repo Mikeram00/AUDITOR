@@ -36,10 +36,12 @@ aparecen en el registro (agrupadas por la columna Auditoría), sin detalle de al
 
 La pantalla **Registro de auditorías** de la central (2/12/2026) usa el mismo acomodo que la pestaña
 AUDITORIAS: la lista muestra Auditoría, Fecha, Quién contó, SKU, Difieren, Incidencias y Sheets; al
-abrir una auditoría se ve un renglón por SKU con WH, TRANS, FLEX, MERMA (lo de Odoo, con el almacén
-contado sombreado en verde), Contado, Diferencia, Quién contó, Incidencia y Foto. El programa arma ese
-resumen al abrir la auditoría (`renglones_por_sku`); si la auditoría es vieja y no trae existencias,
-las pide a Odoo en ese momento, solo lectura.
+abrir una auditoría se ve un renglón por SKU con WH, TRANS, FLEX, MERMA (lo de Odoo al contar; el
+almacén contado va sombreado en verde con lo de Odoo arriba en negro y lo contado abajo en verde),
+Contado, Diferencia, Quién contó, Incidencia y Foto. El programa arma ese resumen al abrir la auditoría
+(`renglones_por_sku`). Las auditorías que solo existen en la hoja las reconstruye el recibidor (v6.1)
+con las existencias por almacén y el sombreado tal como quedaron en la hoja, así se ve lo que Odoo
+tenía al contar y no lo de hoy; solo si no trae existencias se piden a Odoo en ese momento, solo lectura.
 
 ## Responsiva de ajustes en PDF
 

@@ -107,6 +107,8 @@
   .dif-mal{font-weight:900}
   .dif-bien{font-weight:400;color:var(--gris)}
   td.alm-contado{background:#e6f4ea;font-weight:600}   /* almacén que sí se contó, como en el Sheets */
+  td.alm-contado .odoo{color:var(--negro);display:block}            /* arriba, en negro: lo que Odoo tenía al contar */
+  td.alm-contado .conteo{color:#1e7a3c;display:block;font-size:12px} /* abajo, en verde: lo que se contó */
   .vacio{padding:38px 20px;text-align:center;color:var(--gris);font-size:13px;border-bottom:none}
   .oculto{display:none !important}
   .sku-titulo{font-weight:900;font-size:24px;letter-spacing:-.01em}
@@ -660,22 +662,24 @@ function agruparPorSku(renglones){
   const grupos = new Map();
   for (const r of renglones){
     const sku = (r.sku || "").trim().toUpperCase();
-    if (!grupos.has(sku)) grupos.set(sku, {sku, WH:"", TRANS:"", AMSF:"", ME:"", contados:[], suma:0, odoo:0, quien:"", notas:[], fotos:[]});
+    if (!grupos.has(sku)) grupos.set(sku, {sku, WH:"", TRANS:"", AMSF:"", ME:"", contados:[], porAlm:{}, suma:0, odoo:0, quien:"", notas:[], fotos:[]});
     const g = grupos.get(sku);
     if (r.existencias) for (const k of ["WH","TRANS","AMSF","ME"]) if (r.existencias[k] !== undefined) g[k] = r.existencias[k];
     if (r.almacen){
       const cod = CODIGO_ALM[r.almacen] || CODIGO_ALM[r.almacen.toUpperCase()] || r.almacen.toUpperCase();
       g[cod] = r.aMano || 0;
       if (!g.contados.includes(cod)) g.contados.push(cod);
+      g.porAlm[cod] = (g.porAlm[cod] || 0) + (r.contado || 0);
       g.suma += r.contado || 0;
     }
+    for (const cod of (r.contados || [])) if (!g.contados.includes(cod)) g.contados.push(cod);
     if (r.quien && !g.quien) g.quien = r.quien;
     if (r.nota) g.notas.push(r.nota);
     if (r.fotoUrl) g.fotos.push(r.fotoUrl); else if (r.fotoArchivo) g.fotos.push("/" + r.fotoArchivo);
   }
   return [...grupos.values()].map(g => {
     const odoo = ["WH","TRANS","AMSF","ME"].reduce((s, k) => s + (Number(g[k]) || 0), 0);
-    return {sku: g.sku, WH: g.WH, TRANS: g.TRANS, AMSF: g.AMSF, ME: g.ME, contados: g.contados,
+    return {sku: g.sku, WH: g.WH, TRANS: g.TRANS, AMSF: g.AMSF, ME: g.ME, contados: g.contados, contado_por_almacen: g.porAlm,
             contado: g.contados.length ? g.suma : "", diferencia: g.contados.length ? g.suma - odoo : "",
             quien: g.quien, incidencia: g.notas.join(" · ") || (g.fotos.length ? "Con foto" : ""), fotos: g.fotos};
   });
@@ -704,7 +708,13 @@ async function verRegistro(id){
     // Un renglón por SKU, con el mismo acomodo que la pestaña AUDITORIAS del Sheets (Miguel, 2/12/2026):
     // WH, TRANS, FLEX y MERMA traen lo que Odoo tenía a la mano; el almacén contado va sombreado en verde.
     const porSku = r.por_sku || agruparPorSku(r.renglones || []);
-    const celda = (f, cod) => `<td class="num${(f.contados || []).includes(cod) ? " alm-contado" : ""}">${f[cod] === "" || f[cod] === undefined || f[cod] === null ? "—" : f[cod]}</td>`;
+    // Almacén contado: arriba lo de Odoo al contar (negro) y abajo lo contado (verde). Los demás, solo Odoo.
+    const celda = (f, cod) => {
+      const odoo = f[cod] === "" || f[cod] === undefined || f[cod] === null ? "—" : f[cod];
+      if (!(f.contados || []).includes(cod)) return `<td class="num">${odoo}</td>`;
+      const c = (f.contado_por_almacen || {})[cod];
+      return `<td class="num alm-contado"><span class="odoo">${odoo}</span>${c === undefined ? "" : `<span class="conteo">${c}</span>`}</td>`;
+    };
     $("cuerpoDetalleReg").innerHTML = porSku.map(f => {
       const dif = f.diferencia;
       const hayDif = dif !== "" && dif !== undefined && dif !== null;
