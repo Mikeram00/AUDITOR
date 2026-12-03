@@ -860,21 +860,30 @@ def folio_responsiva(registro):
 
 
 def filas_responsiva(registro, todo=False):
-    """Renglones que van a la responsiva: los que tienen diferencia (o todos, con todo=True)."""
-    out = []
+    """Renglones que van a la responsiva: los que tienen diferencia (o todos, con todo=True).
+    Mismos numeros que el Registro y que la hoja AUDITORIAS (Miguel, 2/12/2026): un renglon por SKU,
+    Odoo = WH + TRANS + FLEX + MERMA disponibles al contar, Contado = total contado y Diferencia =
+    Contado menos esa suma. Antes se restaba renglon por renglon contra el almacen contado y, si todo
+    el conteo se capturo en WH, salian +117 en el PDF cuando el Registro decia +32."""
+    nombres = {}
     for r in registro.get("renglones") or []:
-        odoo = r.get("disponible")
-        if odoo is None:
-            odoo = r.get("aMano") or 0
-        contado = r.get("contado") or 0
-        dif = contado - (odoo or 0)
-        if not todo and dif == 0 and not r.get("nota") and not r.get("fotoUrl"):
+        sku = (r.get("sku") or "").strip().upper()
+        if r.get("nombre") and sku not in nombres:
+            nombres[sku] = r["nombre"]
+    out = []
+    for p in renglones_por_sku(registro):
+        if p["contado"] == "":
             continue
-        out.append({"sku": r.get("sku") or "", "nombre": r.get("nombre") or "",
-                    "almacen": codigo_almacen(r.get("almacen")) if r.get("almacen") else "",
-                    "odoo": entero_si_se_puede(odoo or 0), "contado": entero_si_se_puede(contado),
-                    "dif": entero_si_se_puede(dif), "nota": r.get("nota") or "",
-                    "foto": r.get("fotoUrl") or "", "quien": r.get("quien") or ""})
+        dif = p["diferencia"] if p["diferencia"] != "" else 0
+        foto = (p.get("fotos") or [""])[0]
+        if not todo and dif == 0 and not p.get("incidencia") and not foto:
+            continue
+        odoo = sum((p.get(c) or 0) for c in ("WH", "TRANS", "AMSF", "ME") if isinstance(p.get(c), (int, float)))
+        out.append({"sku": p["sku"], "nombre": nombres.get(p["sku"], ""),
+                    "almacen": " + ".join({"AMSF": "FLEX", "ME": "MERMA"}.get(c, c) for c in (p.get("contados") or [])),
+                    "odoo": entero_si_se_puede(odoo), "contado": entero_si_se_puede(p["contado"]),
+                    "dif": entero_si_se_puede(dif), "nota": p.get("incidencia") or "",
+                    "foto": foto, "quien": p.get("quien") or ""})
     return out
 
 
@@ -939,12 +948,14 @@ def responsiva_pdf(registro, todo=False):
         "El presente documento deja constancia de que las diferencias descritas a continuación fueron "
         "identificadas por el área de Control Interno durante la auditoría física de existencias contra Odoo, "
         "en presencia del personal de Almacén. Con la firma de ambas áreas se autoriza a Almacén a realizar "
-        "los ajustes de inventario indicados, y Control Interno verificará su aplicación en Odoo.", st_texto))
+        "los ajustes de inventario indicados, y Control Interno verificará su aplicación en Odoo. "
+        "La columna Odoo (suma) es lo disponible para uso en WH, TRANS, FLEX y MERMA al momento del conteo; "
+        "la Diferencia es el total contado menos esa suma, igual que en el Registro.", st_texto))
 
     datos = [
         ["Tipo de auditoría", registro.get("modo") or "", "Almacenes", registro.get("almacenes") or ""],
         ["Contó", registro.get("quien") or "", "Desde", registro.get("dispositivo") or ""],
-        ["Guardada", registro.get("guardado") or "", "Renglones auditados", str(len(todas))],
+        ["Guardada", registro.get("guardado") or "", "SKU auditados", str(len(filas_responsiva(registro, True)))],
         ["Con diferencia", str(len(con_dif)), "Piezas sobrantes / faltantes", "+%s / -%s" % (
             entero_si_se_puede(sobran), entero_si_se_puede(faltan))],
     ]
@@ -958,7 +969,7 @@ def responsiva_pdf(registro, todo=False):
     el.append(t)
     el.append(Spacer(1, 10))
 
-    enc = ["SKU", "Producto", "Almacén", "Disp. Odoo", "Contado", "Diferencia", "Incidencia"]
+    enc = ["SKU", "Producto", "Contado en", "Odoo (suma)", "Contado", "Diferencia", "Incidencia"]
     cuerpo = [[Paragraph(e, st_celda_b) for e in enc]]
     for f in filas:
         inc = esc(f["nota"])
