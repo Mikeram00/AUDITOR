@@ -34,10 +34,19 @@ cortadas de cualquier metraje. Por eso el AUDITOR trata el color como un solo SK
   que no son de ninguna variante, cuántas × metros). La suma en metros es lo contado y se compara contra
   los metros de Odoo de ese almacén; la diferencia sale en metros. El detalle de cada almacén se guarda con
   la tarjeta (`detalle[almacén]` = rollos, cortes, piezas) y sobrevive al respaldo del teléfono.
-- Al guardar, el renglón del piso lleva `unidad: "m"`, existencias y contado en metros, y en la incidencia el
-  detalle ("Metros contados: Rollos 3 × 10 m · Piezas 2 × 3 m, 1 × 2.5 m"). En el Sheets queda con el mismo
-  acomodo (WH, TRANS, FLEX, MERMA, Contado y Diferencia, todo en metros) y en el registro `metros_contados`
-  va aparte de `piezas_contadas`.
+- Al guardar, el renglón del piso lleva `unidad: "m"`, `color`, existencias y contado en metros, y el detalle
+  en sus propios campos: `rollos` ("3 × 30 m"), `cortadas` ("2 de 5M, 1 de 3M") y `otros` ("1 × 2.5 m").
+  En el registro `metros_contados` va aparte de `piezas_contadas`.
+- **Pestaña PISOS del Sheets** (recibidor v6.7, decisión de Miguel 3/12/2026): los pisos no van a la pestaña
+  de piezas sino a PISOS, una fila por color y todo en metros: Fecha, SKU, Color, WH, TRANS, FLEX, MERMA,
+  Contado, Diferencia, Rollos, Cortadas, Quién contó, Incidencia, Auditoría y Foto. El recibidor la crea
+  sola si no existe (título en la fila 1, encabezados en la fila 2) y las columnas se buscan por nombre, así
+  que se puede reacomodar. Con varios almacenes contados, Rollos y Cortadas llevan el almacén adelante
+  ("WH: 3 × 30 m · TRANS: 20 de 2M"); las piezas de otro metraje van en Cortadas como "Otros 1 × 2.5 m".
+  Los almacenes contados se pintan de verde como en la de piezas. Borrar una auditoría mueve sus filas a
+  BORRADAS PISOS; `marcar_contados` y `corregir_existencias` también actúan sobre PISOS. El programa manda
+  `filas_pisos`, `marcas_pisos`, `enlaces_pisos` y `fotos_pisos` en la misma acción `pegar`; si el
+  recibidor publicado es anterior a la v6.7, avisa que hay que pegarla.
 - Solo entran los VIN con terminación en metros (Jazz, Espiga, Tex, Lex, Dan, Afe...). Los PISOPVC (losetas),
   resistol, polines y demás siguen por pieza. Si se reabre una auditoría con pisos desde el Registro, lo
   contado regresa como una sola pieza con esos metros para corregirla.
@@ -59,9 +68,9 @@ Todo pasa por el recibidor de Apps Script (`RECIBIDOR SHEETS.gs.txt`, versión 6
   que abarcan todos sus SKU. El recibidor busca solo el renglón de encabezados (el que trae SKU y
   Auditoría), combina esas dos columnas al pegar, alarga el filtro de la hoja a los renglones nuevos y,
   al leer, rellena las celdas combinadas hacia abajo para saber de qué auditoría es cada renglón.
-  Si la pestaña no se llama AUDITORIAS, usa la primera que traiga ese encabezado (nunca INDICE ni
-  BORRADAS). Al abrir la dirección `/exec` en el navegador dice qué pestaña usa y en qué fila están
-  los encabezados.
+  Si la pestaña no se llama AUDITORIAS, usa la primera que traiga ese encabezado (nunca INDICE,
+  BORRADAS, PISOS ni BORRADAS PISOS). Al abrir la dirección `/exec` en el navegador dice qué pestaña usa
+  y en qué fila están los encabezados.
   El sombreado verde de WH, TRANS, FLEX o MERMA es lo que le dice al Registro qué almacén se contó.
   Si una auditoría se acomodó a mano y quedó sin color, la acción `marcar_contados` del recibidor
   (v6.6; puerta `/api/marcar_contados` del programa con el folio y los almacenes) la pinta; y al
