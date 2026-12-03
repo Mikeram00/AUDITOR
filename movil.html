@@ -75,6 +75,13 @@
 
   /* ---------- Zona de captura ---------- */
   .captura{padding:13px 14px 11px;border-bottom:1px solid var(--linea);flex-shrink:0;background:var(--blanco)}
+  .captura.plegada{display:none}
+  /* Viñeta que pliega y despliega el escáner y las opciones */
+  .pliegue{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px;
+    border:0;border-bottom:1px solid var(--linea);background:var(--alice);color:var(--gris);cursor:pointer;
+    font-family:inherit;font-size:9.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;flex-shrink:0}
+  .pliegue i{font-style:normal;font-size:9px;color:var(--negro)}
+  .pliegue:active{opacity:.7}
   .busca{display:flex;gap:7px}
   .busca input{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--linea-fuerte);border-radius:9px;
     font-size:13.5px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;background:var(--blanco)}
@@ -433,8 +440,11 @@
       </div>
     </div>
 
-    <!-- captura -->
-    <div class="captura">
+    <!-- captura (se pliega con la viñeta para que no estorbe al contar; Miguel, 3/12/2026) -->
+    <button class="pliegue" id="bPliegue" aria-label="Mostrar u ocultar el escáner y las opciones">
+      <span>Escanear y opciones</span><i id="pliegueFlecha">▲</i>
+    </button>
+    <div class="captura" id="captura">
       <div class="busca" style="position:relative">
         <input id="sku" placeholder="Escanear o escribir SKU" autocomplete="off" inputmode="text">
         <div class="sug oculto" id="sug"></div>
@@ -1004,6 +1014,19 @@ function pintarGrande(){
   $("bGrande").textContent = grande ? "Botones normales" : "Botones grandes";
   $("bGrande").classList.toggle("on", grande);
 }
+
+// Viñeta que pliega el bloque de escaneo y opciones; el teléfono recuerda cómo se dejó.
+let plegada = false;
+function pintarPliegue(){
+  $("captura").classList.toggle("plegada", plegada);
+  $("pliegueFlecha").textContent = plegada ? "▼" : "▲";
+}
+$("bPliegue").addEventListener("click", () => {
+  plegada = !plegada;
+  pintarPliegue();
+  try{ localStorage.setItem("auditor_plegada", plegada ? "1" : "0"); } catch(e){}
+  if (!plegada) $("sku").focus();
+});
 
 $("bGrande").addEventListener("click", () => {
   grande = !grande;
@@ -2256,8 +2279,10 @@ async function recuperarRespaldo(){
 reloj(); setInterval(reloj, 20000);
 $("cabFecha").textContent = "Control Interno · " + fechaLarga();
 try{ grande = localStorage.getItem("auditor_grande") === "1"; } catch(e){}
+try{ plegada = localStorage.getItem("auditor_plegada") === "1"; } catch(e){}
 pintarAltaAlm();
 pintarGrande();
+pintarPliegue();
 pintar();
 
 (async () => {
