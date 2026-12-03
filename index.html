@@ -447,6 +447,22 @@
         <tbody id="cuerpoDetalleReg"></tbody>
       </table>
       </div>
+      <!-- Pisos en metros (Miguel, 3/12/2026): apartado aparte, mismo acomodo que la pestaña PISOS del Sheets -->
+      <div id="bloquePisos" class="oculto">
+        <div class="panel-titulo" style="border-top:1px solid var(--linea)">Pisos <span class="al" style="font-weight:400;letter-spacing:0;text-transform:none">· en metros</span></div>
+        <div class="tabla-ancha">
+        <table class="compacta">
+          <thead>
+            <tr>
+              <th>SKU</th><th>Color</th><th class="num">WH</th><th class="num">TRANS</th><th class="num">FLEX</th>
+              <th class="num">MERMA</th><th class="num">Contado</th><th class="num">Diferencia</th>
+              <th>Rollos</th><th>Cortadas</th><th>Quién contó</th><th>Incidencia</th><th>Foto</th>
+            </tr>
+          </thead>
+          <tbody id="cuerpoDetallePisos"></tbody>
+        </table>
+        </div>
+      </div>
       <div class="pie-panel">
         <span id="estadoSheets"></span>
         <span style="display:flex;gap:10px;flex-wrap:wrap">
@@ -695,6 +711,7 @@ async function verRegistro(id){
     $("detDatos").textContent = "Guardada el " + (r.guardado || "") + " · almacenes " + (r.almacenes || "") +
       " · contó " + (r.quien || "—") +
       " · " + (r.piezas_contadas || 0) + " piezas contadas" +
+      (r.metros_contados ? " · " + r.metros_contados + " m de piso" : "") +
       (r.concepto ? " · concepto " + r.concepto : "") +
       (r.auditado && r.auditado.nombre ? " · auditado " + r.auditado.nombre + (r.auditado.firma ? " (firmó de enterado)" : "") : "");
     const subio = r.sheets && r.sheets.ok;
@@ -707,14 +724,19 @@ async function verRegistro(id){
     $("bSubir").classList.toggle("oculto", !!subio);
     // Un renglón por SKU, con el mismo acomodo que la pestaña AUDITORIAS del Sheets (Miguel, 2/12/2026):
     // WH, TRANS, FLEX y MERMA traen lo que Odoo tenía a la mano; el almacén contado va sombreado en verde.
-    const porSku = r.por_sku || agruparPorSku(r.renglones || []);
+    const todos = r.por_sku || agruparPorSku(r.renglones || []);
+    // Los pisos (unidad "m") van en su propio apartado, como en la pestaña PISOS del Sheets (3/12/2026).
+    const porSku = todos.filter(f => f.unidad !== "m");
+    const pisos = todos.filter(f => f.unidad === "m");
     // Almacén contado: arriba lo de Odoo al contar (negro) y abajo lo contado (verde). Los demás, solo Odoo.
-    const celda = (f, cod) => {
-      const odoo = f[cod] === "" || f[cod] === undefined || f[cod] === null ? "—" : f[cod];
+    const celda = (f, cod, u) => {
+      u = u || "";
+      const odoo = f[cod] === "" || f[cod] === undefined || f[cod] === null ? "—" : f[cod] + u;
       if (!(f.contados || []).includes(cod)) return `<td class="num">${odoo}</td>`;
       const c = (f.contado_por_almacen || {})[cod];
-      return `<td class="num alm-contado"><span class="odoo">${odoo}</span>${c === undefined ? "" : `<span class="conteo">${c}</span>`}</td>`;
+      return `<td class="num alm-contado"><span class="odoo">${odoo}</span>${c === undefined ? "" : `<span class="conteo">${c}${u}</span>`}</td>`;
     };
+    const fotosDe = f => (f.fotos || []).map((u, i) => `<a class="verfoto" href="${esc(u)}" target="_blank">${f.fotos.length > 1 ? "foto " + (i + 1) : "ver foto"}</a>`).join(" ");
     $("cuerpoDetalleReg").innerHTML = porSku.map(f => {
       const dif = f.diferencia;
       const hayDif = dif !== "" && dif !== undefined && dif !== null;
@@ -725,7 +747,24 @@ async function verRegistro(id){
         <td class="num ${!hayDif || dif === 0 ? "dif-bien" : "dif-mal"}">${hayDif ? (dif > 0 ? "+" : "") + dif : "—"}</td>
         <td>${esc(f.quien || "")}</td>
         <td>${esc(f.incidencia || "")}</td>
-        <td>${(f.fotos || []).map((u, i) => `<a class="verfoto" href="${esc(u)}" target="_blank">${f.fotos.length > 1 ? "foto " + (i + 1) : "ver foto"}</a>`).join(" ")}</td>
+        <td>${fotosDe(f)}</td>
+      </tr>`;
+    }).join("");
+    $("bloquePisos").classList.toggle("oculto", !pisos.length);
+    $("cuerpoDetallePisos").innerHTML = pisos.map(f => {
+      const dif = f.diferencia;
+      const hayDif = dif !== "" && dif !== undefined && dif !== null;
+      return `<tr>
+        <td class="folio">${esc(f.sku || "")}</td>
+        <td>${esc(f.color || "")}</td>
+        ${celda(f, "WH", " m")}${celda(f, "TRANS", " m")}${celda(f, "AMSF", " m")}${celda(f, "ME", " m")}
+        <td class="num"><strong>${f.contado === "" ? "—" : f.contado + " m"}</strong></td>
+        <td class="num ${!hayDif || dif === 0 ? "dif-bien" : "dif-mal"}">${hayDif ? (dif > 0 ? "+" : "") + dif + " m" : "—"}</td>
+        <td>${esc(f.rollos || "")}</td>
+        <td>${esc(f.cortadas || "")}</td>
+        <td>${esc(f.quien || "")}</td>
+        <td>${esc(f.incidencia || "")}</td>
+        <td>${fotosDe(f)}</td>
       </tr>`;
     }).join("");
     $("panelLista").classList.add("oculto");

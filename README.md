@@ -50,8 +50,12 @@ cortadas de cualquier metraje. Por eso el AUDITOR trata el color como un solo SK
 - Solo entran los VIN con terminación en metros (Jazz, Espiga, Tex, Lex, Dan, Afe...). Los PISOPVC (losetas),
   resistol, polines y demás siguen por pieza. Si se reabre una auditoría con pisos desde el Registro, lo
   contado regresa como una sola pieza con esos metros para corregirla.
-- Pendiente para los siguientes pasos: mostrar la unidad en la pantalla Registro de la central y en la
-  responsiva, y la tarjeta de piso en la vista de computadora.
+- En la central, la pantalla Registro muestra los pisos en un apartado "Pisos" aparte, con las mismas
+  columnas que la pestaña PISOS (Color, metros por almacén, Contado, Diferencia, Rollos, Cortadas). La
+  responsiva en PDF pone la unidad "m" en Odoo, Contado y Diferencia de los pisos, lleva Rollos y
+  Cortadas en la incidencia y separa "Metros de piso sobrantes / faltantes" de las piezas.
+- Pendiente para los siguientes pasos: la tarjeta de piso en la vista de computadora y qué hacer con
+  las variantes.
 
 ## Qué llega al Google Sheets y al Drive
 

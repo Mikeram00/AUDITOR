@@ -1119,11 +1119,18 @@ def filas_responsiva(registro, todo=False):
         if not todo and dif == 0 and not p.get("incidencia") and not foto:
             continue
         odoo = sum((p.get(c) or 0) for c in ("WH", "TRANS", "AMSF", "ME") if isinstance(p.get(c), (int, float)))
-        out.append({"sku": p["sku"], "nombre": nombres.get(p["sku"], ""),
-                    "almacen": " + ".join({"AMSF": "FLEX", "ME": "MERMA"}.get(c, c) for c in (p.get("contados") or [])),
-                    "odoo": entero_si_se_puede(odoo), "contado": entero_si_se_puede(p["contado"]),
-                    "dif": entero_si_se_puede(dif), "nota": p.get("incidencia") or "",
-                    "foto": foto, "quien": p.get("quien") or ""})
+        fila = {"sku": p["sku"], "nombre": nombres.get(p["sku"], "") or p.get("color") or "",
+                "almacen": " + ".join({"AMSF": "FLEX", "ME": "MERMA"}.get(c, c) for c in (p.get("contados") or [])),
+                "odoo": entero_si_se_puede(odoo), "contado": entero_si_se_puede(p["contado"]),
+                "dif": entero_si_se_puede(dif), "nota": p.get("incidencia") or "",
+                "foto": foto, "quien": p.get("quien") or ""}
+        # Pisos en metros: la unidad va en el PDF y el detalle de rollos y cortadas en la nota.
+        if p.get("unidad") == "m":
+            fila["unidad"] = "m"
+            detalle = [("Rollos " + p["rollos"]) if p.get("rollos") else "",
+                       ("Cortadas " + p["cortadas"]) if p.get("cortadas") else ""]
+            fila["nota"] = " · ".join([d for d in detalle if d] + ([fila["nota"]] if fila["nota"] else []))
+        out.append(fila)
     return out
 
 
@@ -1152,8 +1159,11 @@ def responsiva_pdf(registro, todo=False):
     fecha_larga = registro.get("fecha_corta") or registro.get("fecha") or ""
     todas = registro.get("renglones") or []
     con_dif = [f for f in filas_responsiva(registro, True) if f["dif"] != 0]
-    sobran = sum(f["dif"] for f in con_dif if f["dif"] > 0)
-    faltan = -sum(f["dif"] for f in con_dif if f["dif"] < 0)
+    # Piezas sobrantes y faltantes solo de lo que se cuenta por pieza; los pisos van en metros aparte.
+    sobran = sum(f["dif"] for f in con_dif if f["dif"] > 0 and not f.get("unidad"))
+    faltan = -sum(f["dif"] for f in con_dif if f["dif"] < 0 and not f.get("unidad"))
+    m_sobran = sum(f["dif"] for f in con_dif if f["dif"] > 0 and f.get("unidad") == "m")
+    m_faltan = -sum(f["dif"] for f in con_dif if f["dif"] < 0 and f.get("unidad") == "m")
 
     negro, gris, grisclaro = colors.black, colors.HexColor("#595959"), colors.HexColor("#F2F2F2")
     st_titulo = ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=15, alignment=TA_CENTER, spaceAfter=2)
@@ -1199,6 +1209,9 @@ def responsiva_pdf(registro, todo=False):
         ["Con diferencia", str(len(con_dif)), "Piezas sobrantes / faltantes", "+%s / -%s" % (
             entero_si_se_puede(sobran), entero_si_se_puede(faltan))],
     ]
+    if m_sobran or m_faltan:
+        datos.append(["", "", "Metros de piso sobrantes / faltantes", "+%s m / -%s m" % (
+            metros_si_se_puede(m_sobran), metros_si_se_puede(m_faltan))])
     t = Table([[Paragraph(esc(c), st_celda) for c in fila] for fila in datos],
               colWidths=[3.3 * cm, 5.6 * cm, 4.2 * cm, 4.6 * cm])
     t.setStyle(TableStyle([
@@ -1216,10 +1229,11 @@ def responsiva_pdf(registro, todo=False):
         if f["foto"]:
             inc += (" " if inc else "") + '<link href="' + esc(f["foto"]) + '" color="#1a56db">ver foto</link>'
         dif = f["dif"]
-        dif_txt = ("+" if isinstance(dif, (int, float)) and dif > 0 else "") + str(dif)
+        u = (" " + f["unidad"]) if f.get("unidad") else ""          # pisos: metros
+        dif_txt = ("+" if isinstance(dif, (int, float)) and dif > 0 else "") + str(dif) + u
         cuerpo.append([Paragraph(esc(f["sku"]), st_celda), Paragraph(esc(f["nombre"]), st_celda),
-                       Paragraph(esc(f["almacen"]), st_celda), Paragraph(str(f["odoo"]), st_celda),
-                       Paragraph(str(f["contado"]), st_celda), Paragraph(dif_txt, st_celda),
+                       Paragraph(esc(f["almacen"]), st_celda), Paragraph(str(f["odoo"]) + u, st_celda),
+                       Paragraph(str(f["contado"]) + u, st_celda), Paragraph(dif_txt, st_celda),
                        Paragraph(inc, st_celda)])
     if len(cuerpo) == 1:
         cuerpo.append([Paragraph("Sin diferencias: la auditoría cuadró con Odoo.", st_celda), "", "", "", "", "", ""])
