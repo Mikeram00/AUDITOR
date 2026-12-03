@@ -198,6 +198,90 @@ def metros_por_pieza(prod):
     return 0, "sin metraje"
 
 
+# ---------------------------------------------------------------- pisos en metros
+# Un color de piso (Miguel, 3/12/2026) es una familia de variantes por corte: VIN-JAZCHO140-1M, -3M,
+# -5M, -10M... En Odoo cada variante tiene piezas, pero en el almacen el piso no se cuenta por pieza
+# sino en metros: rollos completos y piezas cortadas de cualquier metraje. Por eso la familia se
+# consulta como un solo SKU (VIN-JAZCHO140): la existencia de cada almacen es la suma en metros de
+# todas sus variantes (piezas x metros por pieza), y lo contado se compara en metros.
+# Solo entran los VIN con terminacion en metros; los PISOPVC (losetas), resistol, etc. siguen por pieza.
+FAMILIA_PISO = re.compile(r"^(VIN-[A-Z0-9-]+?)-(\d+(?:[.,]\d+)?)M$", re.I)
+
+
+def familia_de(sku):
+    """(familia, metros) si el SKU es una variante de piso por metros; None si no lo es."""
+    m = FAMILIA_PISO.match((sku or "").strip().upper())
+    return (m.group(1), float(m.group(2).replace(",", "."))) if m else None
+
+
+def nombre_familia(display_name, metros):
+    """'Jazz 1.40M (Chocolate, 3M)' -> 'Jazz 1.40M (Chocolate)': el nombre del color sin el corte."""
+    nombre = re.sub(r"^\[[^\]]*\]\s*", "", display_name or "")
+    etiqueta = re.escape(("%g" % metros) + "M")
+    nombre = re.sub(r",\s*" + etiqueta + r"\s*\)", ")", nombre, flags=re.I)
+    nombre = re.sub(r"\(\s*" + etiqueta + r"\s*,\s*", "(", nombre, flags=re.I)
+    nombre = re.sub(r"\s*\(\s*" + etiqueta + r"\s*\)", "", nombre, flags=re.I)
+    return re.sub(r"\s{2,}", " ", nombre).strip()      # Odoo trae dobles espacios ("Jazz  (Chocolate)")
+
+
+def variantes_piso(familia):
+    """Las variantes de Odoo de un color de piso (VIN-JAZCHO140-1M, -3M, ...). Solo lectura."""
+    familia = (familia or "").strip().upper()
+    if not familia:
+        return []
+    prods = leer("product.product", "search_read", [["default_code", "=ilike", familia + "-%M"]],
+                 fields=["id", "display_name", "default_code", "product_tmpl_id",
+                         "product_template_attribute_value_ids"], limit=60)
+    fuera = []
+    for p in prods:
+        f = familia_de(p.get("default_code"))
+        if f and f[0] == familia:
+            fuera.append(p)
+    return fuera
+
+
+def consultar_piso(familia):
+    """Un color de piso como un solo SKU en metros: por almacen la suma en metros de todas sus
+    variantes (disponible para uso), mas el detalle variante por variante para la pantalla."""
+    if not ODOO.get("ok"):
+        return {"ok": False, "error": "Ahorita no hay conexión con Odoo."}
+    familia = (familia or "").strip().upper()
+    prods = variantes_piso(familia)
+    if not prods:
+        return {"ok": False, "error": "Odoo no tiene variantes de piso (-1M, -3M, ...) para " + familia + "."}
+    whs = almacenes_odoo()
+    totales = {nom: {"aMano": 0.0, "reservado": 0.0, "disponible": 0.0, "piezas": 0.0, "salidas": []}
+               for nom in ALMACENES.values()}
+    variantes, nombre = [], ""
+    for p in sorted(prods, key=lambda x: familia_de(x["default_code"])[1]):
+        metros, _ = metros_por_pieza(p)
+        if not metros:
+            metros = familia_de(p["default_code"])[1]
+        if not nombre:
+            nombre = nombre_familia(p.get("display_name"), metros)
+        alm = {}
+        for cod, nom in ALMACENES.items():
+            w = whs.get(cod)
+            if not w or not w["raiz"]:
+                alm[nom] = {"aMano": 0, "disponible": 0}
+                continue
+            a_mano, res = existencias_en(p["id"], w["raiz"])
+            alm[nom] = {"aMano": round(a_mano, 2), "disponible": round(a_mano - res, 2)}
+            t = totales[nom]
+            t["aMano"] += a_mano * metros
+            t["reservado"] += res * metros
+            t["disponible"] += (a_mano - res) * metros
+            t["piezas"] += a_mano
+        variantes.append({"sku": p["default_code"], "metros": metros, "almacenes": alm})
+    for t in totales.values():
+        for k in ("aMano", "reservado", "disponible", "piezas"):
+            t[k] = round(t[k], 2)
+    return {"ok": True, "piso": True, "sku": familia, "familia": familia, "nombre": nombre,
+            "unidad": "m", "metros": 0, "origenMetros": "familia de piso", "kit": "",
+            "variantes": variantes, "almacenes": totales,
+            "hora": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+
+
 # ---------------------------------------------------------------- buscador
 def buscar_sku(texto):
     """Sugerencias mientras se escribe. Solo lectura."""
@@ -207,7 +291,7 @@ def buscar_sku(texto):
     dominio = ["|", ["default_code", "ilike", q], ["name", "ilike", q]]
     try:
         prods = leer("product.product", "search_read", dominio,
-                     fields=["default_code", "display_name"], limit=25)
+                     fields=["default_code", "display_name"], limit=60)   # 60: las variantes de piso se juntan por color
     except Exception:
         return []
     fuera = []
@@ -219,7 +303,19 @@ def buscar_sku(texto):
         fuera.append({"sku": cod, "nombre": nombre})
     alto = q.upper()
     fuera.sort(key=lambda x: (0 if x["sku"].upper().startswith(alto) else 1, x["sku"]))
-    return fuera[:12]
+    # Colores de piso (Miguel, 3/12/2026): en las sugerencias va solo la familia (VIN-TEXNEG140), que se
+    # cuenta en metros; las variantes por corte (-1M, -3M...) no se muestran. Que hacer con las variantes
+    # queda para un paso siguiente.
+    familias, resto = {}, []
+    for x in fuera:
+        f = familia_de(x["sku"])
+        if not f:
+            resto.append(x)
+        elif f[0] not in familias:
+            familias[f[0]] = nombre_familia(x["nombre"], f[1])
+    pisos = [{"sku": fam, "nombre": "Piso en metros · " + nom, "piso": True} for fam, nom in familias.items()]
+    pisos.sort(key=lambda x: (0 if x["sku"].startswith(alto) else 1, x["sku"]))
+    return (pisos + resto)[:12]
 
 
 # ---------------------------------------------------------------- kits
@@ -296,6 +392,11 @@ def consultar_sku(sku):
                      fields=campos, limit=2)
     if not prods:
         return {"ok": False, "error": "Odoo no tiene ningún producto con la referencia " + sku + "."}
+    # Un color de piso (VIN-JAZCHO140) no es un producto de Odoo: son sus variantes por metros.
+    # Si lo que se pidio es la familia, se consulta como piso en metros (3/12/2026).
+    if all((familia_de(p.get("default_code")) or ("",))[0] == sku for p in prods) \
+            and not any((p.get("default_code") or "").strip().upper() == sku for p in prods):
+        return consultar_piso(sku)
     if len(prods) > 1:
         return {"ok": False, "error": "Hay más de un producto que empieza con " + sku +
                                       ". Escribe la referencia completa."}
@@ -304,6 +405,7 @@ def consultar_sku(sku):
     pid = prod["id"]
     nombre = re.sub(r"^\[[^\]]*\]\s*", "", prod.get("display_name") or "")
     metros, origen_metros = metros_por_pieza(prod)
+    familia_piso = (familia_de(prod.get("default_code")) or ("",))[0]
 
     # Si es kit, la existencia se calcula desde sus piezas en cada almacen.
     try:
@@ -365,7 +467,7 @@ def consultar_sku(sku):
 
     return {"ok": True, "sku": prod.get("default_code") or sku, "nombre": nombre,
             "metros": metros, "origenMetros": origen_metros,
-            "kit": kit,
+            "kit": kit, "familiaPiso": familia_piso,
             "almacenes": salida,
             "hora": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
 
@@ -1228,7 +1330,9 @@ def guardar_registro(datos):
         "skus": len({(r.get("sku") or "").strip().upper() for r in renglones if r.get("sku")}),
         "con_diferencia": sum(1 for r in renglones
                               if (r.get("contado") or 0) != disponible_de(r)),
-        "piezas_contadas": sum((r.get("contado") or 0) for r in renglones),
+        # Los pisos se cuentan en metros (unidad "m"): no se mezclan con las piezas.
+        "piezas_contadas": sum((r.get("contado") or 0) for r in renglones if r.get("unidad") != "m"),
+        "metros_contados": round(sum((r.get("contado") or 0) for r in renglones if r.get("unidad") == "m"), 2),
         "incidencias": sum(1 for r in renglones if r.get("nota") or r.get("fotoArchivo")),
     }
     with open(os.path.join(REGISTROS, ident + ".json"), "w", encoding="utf-8") as f:
@@ -1513,6 +1617,14 @@ class Manejador(SimpleHTTPRequestHandler):
             sku = (parse_qs(ruta.query).get("sku") or [""])[0]
             try:
                 return self._json(consultar_sku(sku))
+            except Exception as e:
+                return self._json({"ok": False,
+                                   "error": "Odoo no contestó bien: " + str(e)[:160]})
+        # Un color de piso completo, en metros (3/12/2026): /api/piso?familia=VIN-JAZCHO140
+        if ruta.path == "/api/piso":
+            fam = (parse_qs(ruta.query).get("familia") or [""])[0]
+            try:
+                return self._json(consultar_piso(fam))
             except Exception as e:
                 return self._json({"ok": False,
                                    "error": "Odoo no contestó bien: " + str(e)[:160]})

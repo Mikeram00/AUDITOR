@@ -16,6 +16,34 @@ Capturas lo que contó almacén, la diferencia se marca sola, y al final bajas e
 Excel con el formato del machote: una hoja, "Auditoría del día". Cada auditoría
 guardada se manda también al Google Sheets de auditorías y se guarda completa en Drive.
 
+## Pisos en metros (primer paso, 3/12/2026)
+
+En Odoo cada color de piso es una familia de variantes por corte (VIN-JAZCHO140-1M, -3M, -5M, -10M...),
+todas en piezas. En el almacén el piso no se cuenta por pieza sino en metros: rollos completos y piezas
+cortadas de cualquier metraje. Por eso el AUDITOR trata el color como un solo SKU en metros:
+
+- Al escribir la familia (`VIN-JAZCHO140`) o elegirla en las sugerencias ("Piso en metros · Jazz 1.40M
+  (Chocolate)"), el servidor (`consultar_piso`, puerta `/api/piso?familia=`) suma en metros todas las
+  variantes del color en cada almacén (disponible para uso × metros por pieza) y manda también el
+  detalle variante por variante. `/api/sku` con una familia contesta lo mismo; con una variante agrega
+  `familiaPiso` para ofrecer el conteo en metros.
+- En el celular la tarjeta de piso muestra la tabla de Odoo del almacén que se está contando, variante por
+  variante (8 pz × 1 m = 8 m ... total 194 m; FBA y ML Full no entran) y tres apartados de captura:
+  "Rollos completos" (cuántos × metros de cada rollo; se propone la variante más larga), "Cortadas" (todas
+  las variantes del color con contador: sale una pieza de 5M, se toca + en 5M) y "Otro metraje" (piezas
+  que no son de ninguna variante, cuántas × metros). La suma en metros es lo contado y se compara contra
+  los metros de Odoo de ese almacén; la diferencia sale en metros. El detalle de cada almacén se guarda con
+  la tarjeta (`detalle[almacén]` = rollos, cortes, piezas) y sobrevive al respaldo del teléfono.
+- Al guardar, el renglón del piso lleva `unidad: "m"`, existencias y contado en metros, y en la incidencia el
+  detalle ("Metros contados: Rollos 3 × 10 m · Piezas 2 × 3 m, 1 × 2.5 m"). En el Sheets queda con el mismo
+  acomodo (WH, TRANS, FLEX, MERMA, Contado y Diferencia, todo en metros) y en el registro `metros_contados`
+  va aparte de `piezas_contadas`.
+- Solo entran los VIN con terminación en metros (Jazz, Espiga, Tex, Lex, Dan, Afe...). Los PISOPVC (losetas),
+  resistol, polines y demás siguen por pieza. Si se reabre una auditoría con pisos desde el Registro, lo
+  contado regresa como una sola pieza con esos metros para corregirla.
+- Pendiente para los siguientes pasos: mostrar la unidad en la pantalla Registro de la central y en la
+  responsiva, y la tarjeta de piso en la vista de computadora.
+
 ## Qué llega al Google Sheets y al Drive
 
 Todo pasa por el recibidor de Apps Script (`RECIBIDOR SHEETS.gs.txt`, versión 6.5):

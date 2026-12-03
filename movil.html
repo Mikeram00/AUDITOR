@@ -179,6 +179,42 @@
     border-radius:999px;padding:5px 11px;font-size:10px;font-weight:700;letter-spacing:.06em;
     text-transform:uppercase;cursor:pointer}
   .paqbtn.on{background:var(--negro);color:var(--blanco);border-color:var(--negro)}
+  /* Piso en metros (Miguel, 3/12/2026): rollos completos y piezas cortadas; todo suma metros */
+  .piso{background:var(--alice);border-radius:9px;padding:9px 10px;margin-bottom:9px}
+  .piso-odoo{font-size:10.5px;color:var(--gris);line-height:1.45;margin-bottom:6px}
+  .piso-odoo b{color:var(--negro);font-size:12px}
+  .piso-odoo span{font-weight:500;opacity:.8}
+  .piso-tabla{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:4px}
+  .piso-tabla td{padding:3px 4px;border-bottom:1px solid var(--linea);color:var(--gris);white-space:nowrap}
+  .piso-tabla td:first-child{font-weight:700;color:var(--negro)}
+  .piso-tabla td:nth-child(2),.piso-tabla td:nth-child(3),.piso-tabla td:last-child{text-align:right}
+  .piso-tabla td:last-child{font-weight:700;color:var(--negro)}
+  .piso-tabla tr.suma td{border-bottom:0;border-top:1px solid var(--linea-fuerte);font-weight:900;color:var(--negro)}
+  .piso-sec{display:flex;align-items:center;justify-content:space-between;font-size:9.5px;font-weight:700;
+    letter-spacing:.07em;text-transform:uppercase;color:var(--gris);margin:7px 0 5px}
+  .piso-add{border:1px solid var(--linea-fuerte);background:var(--blanco);color:var(--negro);border-radius:999px;
+    padding:5px 11px;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;font-family:inherit}
+  .piso-fila{display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:12px;font-weight:600;color:var(--gris)}
+  .piso-fila input{width:58px;height:36px;text-align:center;font-size:15px;font-weight:900;color:var(--negro);
+    border:1px solid var(--linea-fuerte);border-radius:9px;background:var(--blanco);padding:0}
+  .piso-fila input:focus{outline:2px solid var(--negro);outline-offset:-2px}
+  .piso-fila .igual{color:var(--negro);font-weight:700;white-space:nowrap}
+  .piso-fila .quitar{margin-left:auto;border:1px solid var(--linea-fuerte);background:var(--blanco);color:var(--gris);
+    border-radius:9px;width:36px;height:36px;font-size:18px;line-height:1;cursor:pointer;font-family:inherit}
+  .piso-desp{width:100%;background:var(--blanco);border:1px solid var(--linea-fuerte);border-radius:9px;padding:9px 10px;
+    cursor:pointer;font-family:inherit;color:var(--negro)}
+  .piso-desp i{font-style:normal;font-size:8px;margin-left:4px;color:var(--gris)}
+  .piso-desp.abierto{border-radius:9px 9px 0 0;border-bottom-color:var(--linea);margin-bottom:0}
+  .corte{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px;
+    border-left:1px solid var(--linea-fuerte);border-right:1px solid var(--linea-fuerte);border-bottom:1px solid var(--linea);background:var(--blanco)}
+  .piso-fin{height:6px;border:1px solid var(--linea-fuerte);border-top:0;border-radius:0 0 9px 9px;background:var(--blanco);margin-bottom:9px}
+  .corte-nom{font-size:11.5px;color:var(--gris);font-weight:600}
+  .corte-nom b{font-size:13px;font-weight:900;color:var(--negro)}
+  .piso-total{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:600;
+    margin-top:8px;padding-top:8px;border-top:1px solid var(--linea)}
+  .piso-total b{font-size:15px;font-weight:900}
+  .piso-vacio{font-size:10.5px;color:var(--gris);line-height:1.45;margin-bottom:4px}
+  body.grande .piso-fila input{height:42px;font-size:18px;width:66px}
   .t-abajo{display:flex;align-items:center;justify-content:space-between;gap:9px;
     padding-top:10px;border-top:1px solid var(--linea)}
   .odoo{font-size:10px;color:var(--gris);line-height:1.5}
@@ -752,7 +788,8 @@ let ultimoSku = "";
 // Un renglón cuenta en la auditoría en cuanto tiene almacén elegido (aunque el conteo sea 0).
 const sinContar = r => !r.almacen && !r.nota && !r.foto;
 const contadas = () => renglones().filter(r => !sinContar(r));
-const difiere = r => r.contado !== (r.disponible === undefined ? r.aMano : r.disponible);
+// Con decimales (pisos en metros) se compara con tolerancia de un centésimo.
+const difiere = r => Math.abs(r.contado - (r.disponible === undefined ? r.aMano : r.disponible)) > 0.004;
 let filtro = "todos";
 let destacado = null;
 let tToast = null;
@@ -781,6 +818,64 @@ const conteosDe = r => r.conteos || (r.conteos = {});
 function anotarConteo(r){ if (r.almacen) conteosDe(r)[r.almacen] = r.contado; }
 const otrosAlmacenes = r => Object.keys(conteosDe(r)).filter(a => a !== r.almacen);
 
+// ---------------------------------------------------------------
+// Piso en metros (Miguel, 3/12/2026). Un color de piso (VIN-JAZCHO140) no se cuenta por pieza: por almacén
+// se capturan rollos completos (cuántos × metros de cada rollo) y piezas cortadas (cuántas × metros), y la
+// suma en metros se compara contra la suma en metros de todas las variantes del color en Odoo.
+// r.piso = true · r.variantes = lo de Odoo por variante
+// r.detalle[almacén] = {rollos:[{n,m}], cortes:{"5": 2, "3": 1}, piezas:[{n,m}]}
+//   rollos = rollos completos (cuántos × metros) · cortes = piezas cortadas por variante, con contador
+//   (+1 a 5M si sale una de 5 m; pedido de Miguel 3/12/2026) · piezas = otros metrajes que no son variante.
+// r.contado es la suma en metros del almacén que se está contando (r.conteos guarda la de cada almacén).
+// ---------------------------------------------------------------
+const num2 = v => Math.round((Number(v) || 0) * 100) / 100;
+const fmtM = v => num2(v).toLocaleString("es-MX", {maximumFractionDigits: 2});
+function detallePiso(r, alm){
+  const a = alm || r.almacen;
+  if (!a) return null;
+  const d = r.detalle || (r.detalle = {});
+  const x = d[a] || (d[a] = {rollos: [], cortes: {}, piezas: []});
+  if (!x.cortes) x.cortes = {};                       // tarjetas respaldadas antes de "Cortadas"
+  return x;
+}
+const metrosDe = filas => (filas || []).reduce((a, f) => a + (Number(f.n) || 0) * (Number(f.m) || 0), 0);
+const metrosCortes = cortes => Object.keys(cortes || {}).reduce((a, m) => a + (Number(cortes[m]) || 0) * (Number(m) || 0), 0);
+function sumarPiso(r){
+  const d = detallePiso(r);
+  if (!d) return;
+  r.contado = num2(metrosDe(d.rollos) + metrosCortes(d.cortes) + metrosDe(d.piezas));
+  anotarConteo(r);
+}
+// Variantes del color de menor a mayor metraje (1M, 2M, 3M... 30M), con la etiqueta del corte.
+const cortesDe = r => (r.variantes || []).slice().sort((a, b) => a.metros - b.metros)
+  .map(v => ({sku: v.sku, metros: Number(v.metros) || 0, corte: String(v.sku).replace(r.sku + "-", "")}));
+// Metros que se proponen al agregar un rollo: la variante más larga del color (10 m, 25 m, 30 m...).
+const rolloDe = r => Math.max(0, ...(r.variantes || []).map(v => Number(v.metros) || 0)) || 10;
+// Texto del detalle de un almacén, para la Incidencia del Sheets y la responsiva.
+function textoPiso(r, alm){
+  const d = r.detalle && r.detalle[alm];
+  if (!d) return "";
+  const lista = filas => (filas || []).filter(f => Number(f.n) > 0 && Number(f.m) > 0)
+    .map(f => Number(f.n) + " × " + fmtM(f.m) + " m").join(", ");
+  const partes = [];
+  const ro = lista(d.rollos), pz = lista(d.piezas);
+  const co = cortesDe(r).filter(c => Number((d.cortes || {})[c.metros]) > 0)
+    .map(c => d.cortes[c.metros] + " de " + c.corte).join(", ");
+  if (ro) partes.push("Rollos " + ro);
+  if (co) partes.push("Cortadas " + co);
+  if (pz) partes.push("Otros " + pz);
+  return partes.length ? "Metros contados: " + partes.join(" · ") : "";
+}
+// Lo que Odoo tiene del color en un almacén, variante por variante: 860×1 m + 28×3 m + ...
+function odooPiso(r, alm){
+  return (r.variantes || []).map(v => {
+    const w = v.almacenes && v.almacenes[alm];
+    const n = w ? (w.disponible !== undefined ? w.disponible : w.aMano) : 0;
+    return n ? fmtM(n) + "×" + fmtM(v.metros) + " m" : "";
+  }).filter(Boolean).join(" + ");
+}
+const odooPisoTotal = r => ALMACENES.map(a => (CODIGOS[a] || a) + " " + fmtM(dispDe(r.almacenes && r.almacenes[a])) + " m").join(" · ");
+
 // La tarjeta se vuelve un renglón por cada almacén contado (lo que va al registro, al Excel y a los totales).
 function renglonesDe(r){
   anotarConteo(r);
@@ -793,6 +888,7 @@ function renglonesDe(r){
     const w = (r.almacenes && r.almacenes[a]) || {aMano:0, disponible:0, salidas:[]};
     const x = Object.assign({}, r, {almacen: a, aMano: w.aMano || 0, disponible: dispDe(w),
                                     enSalida: salidasDe(w), contado: c[a] || 0});
+    if (r.piso){ x.unidad = "m"; x.detalleMetros = textoPiso(r, a); }
     if (k > 0){ delete x.nota; delete x.foto; delete x.fotoAncho; delete x.fotoAlto; delete x.fotoArchivo; delete x.fotoUrl; }
     return x;
   });
@@ -880,17 +976,19 @@ function elegirAlmacen(id, alm){
   aplicarAlmacen(r, alm);
   const c = conteosDe(r);
   r.contado = c[alm] || 0;                             // si ya había contado aquí, se retoma donde iba
-  if (primeraVez && r.contado === 0 && $("continuo").checked){
+  if (primeraVez && r.contado === 0 && $("continuo").checked && !r.piso){
     r.contado = r.paso || 1;                           // el escaneo que la trajo cuenta como la primera pieza
   }
+  if (r.piso) sumarPiso(r);                            // piso: lo contado sale de los rollos y piezas de ese almacén
   c[alm] = r.contado;
   subirTarjeta(r);
   beep("scan");
+  const u = r.piso ? " m" : "";
   if (primeraVez){
-    aviso(r.sku + " en " + (CODIGOS[alm] || alm), "Odoo tiene " + r.disponible + " disponibles. Cuenta aquí.");
+    aviso(r.sku + " en " + (CODIGOS[alm] || alm), "Odoo tiene " + r.disponible + u + (r.piso ? " disponibles. Captura rollos y piezas." : " disponibles. Cuenta aquí."));
   } else {
     aviso(r.sku + " ahora en " + (CODIGOS[alm] || alm),
-          (CODIGOS[anterior] || anterior) + " se queda con " + llevaba + " · aquí llevas " + r.contado + " · Odoo " + r.disponible, 3000);
+          (CODIGOS[anterior] || anterior) + " se queda con " + llevaba + u + " · aquí llevas " + r.contado + u + " · Odoo " + r.disponible + u, 3000);
   }
   pintar();
 }
@@ -926,7 +1024,10 @@ async function registrar(skuCrudo){
   // ¿Ya hay tarjeta de este SKU? Se usa la más reciente (la que está más arriba).
   const r = auditoriaDia.find(x => x.sku === sku);
   if (r){
-    if (!r.almacen){
+    if (r.piso){
+      beep("scan");
+      aviso(sku + " ya está en la lista", r.almacen ? "Captura los rollos y piezas en su tarjeta" : "Toca el almacén que estás contando");
+    } else if (!r.almacen){
       beep("nuevo");
       aviso(sku + " ya está en la lista", "Toca el almacén que estás contando");
     } else if ($("continuo").checked){
@@ -951,7 +1052,8 @@ async function registrar(skuCrudo){
     try{
       const j = await (await fetch("/api/sku?sku=" + encodeURIComponent(sku))).json();
       if (j.ok){
-        d = {nombre:j.nombre, metros:j.metros || 0, almacenes:j.almacenes, kit:j.kit || ""};
+        if (j.piso){ crearPiso(j); return; }           // un color de piso: se cuenta en metros
+        d = {nombre:j.nombre, metros:j.metros || 0, almacenes:j.almacenes, kit:j.kit || "", familiaPiso: j.familiaPiso || ""};
       } else {
         beep("nuevo");
         aviso(sku, j.error || "Odoo no encontró ese SKU");
@@ -981,12 +1083,26 @@ async function registrar(skuCrudo){
   const fila = {id: siguienteId++, sku, nombre:d.nombre, almacen:null, almacenes: d.almacenes || almacenesVacios(),
     porPaquete, paso: porPaquete || 1,
     aMano:0, disponible:0, enSalida:0,
-    metros: d.metros || 0, kitNota: d.kit || "",
+    metros: d.metros || 0, kitNota: d.kit || "", familiaPiso: d.familiaPiso || "",
     contado:0, ts:Date.now(), fuera:false};
   auditoriaDia.unshift(fila);
   destacado = fila.id;
   beep("nuevo");
   aviso(sku, (d.kit ? "Es kit: se cuenta por sus piezas · " : "") + d.nombre + " · toca el almacén que estás contando", d.kit ? 4000 : undefined);
+  pintar();
+}
+
+// Tarjeta de un color de piso: Odoo manda la suma en metros por almacén y el detalle por variante.
+function crearPiso(j){
+  const fila = {id: siguienteId++, sku: j.sku, piso: true, unidad: "m", nombre: j.nombre, almacen: null,
+    almacenes: j.almacenes || almacenesVacios(), variantes: j.variantes || [], detalle: {},
+    porPaquete: 0, paso: 1, aMano: 0, disponible: 0, enSalida: 0, metros: 0, kitNota: "",
+    contado: 0, ts: Date.now(), fuera: false};
+  auditoriaDia.unshift(fila);
+  destacado = fila.id;
+  beep("nuevo");
+  aviso(j.sku + " · piso en metros", j.nombre + " · " + (j.variantes || []).length +
+        " variantes en Odoo. Toca el almacén y captura rollos y piezas cortadas.", 4500);
   pintar();
 }
 
@@ -1094,6 +1210,7 @@ function cambiar(id, signo){
   const i = porId(id);
   if (i === -1) return;
   const r = auditoriaDia[i];
+  if (r.piso) return;                                   // el piso se captura por rollos y piezas
   if (!r.almacen){ sinAlmacen(r); return; }
   r.contado = Math.max(0, r.contado + signo * (r.paso || 1));
   anotarConteo(r);
@@ -1105,6 +1222,7 @@ function fijar(id, valor){
   const i = porId(id);
   if (i === -1) return;
   const r = auditoriaDia[i];
+  if (r.piso) return;
   if (!r.almacen){ sinAlmacen(r); pintar(); return; }
   const n = parseInt(valor, 10);
   r.contado = isNaN(n) || n < 0 ? 0 : n;
@@ -1135,16 +1253,102 @@ $("lista").addEventListener("change", e => {
   fijar(e.target.getAttribute("data-id"), e.target.value);
 });
 
+// Piso en metros: agregar o quitar filas de rollos y piezas, y pasar una variante a conteo en metros.
+$("lista").addEventListener("click", e => {
+  const b = e.target.closest("[data-piso-add],[data-piso-quitar],[data-metros]");
+  if (!b) return;
+  if (b.hasAttribute("data-metros")){ registrar(b.getAttribute("data-metros")); return; }
+  if (bloqueada()) return;
+  const i = porId(b.getAttribute("data-id"));
+  if (i === -1) return;
+  const r = auditoriaDia[i];
+  if (!r.almacen){ sinAlmacen(r); return; }
+  const d = detallePiso(r);
+  const tipo = b.getAttribute("data-tipo") || b.getAttribute("data-piso-add");
+  if (!d || !d[tipo]) return;
+  let enfocar = null;
+  if (b.hasAttribute("data-piso-add")){
+    d[tipo].push(tipo === "rollos" ? {n: 1, m: rolloDe(r)} : {n: 1, m: ""});
+    enfocar = {tipo, k: d[tipo].length - 1, campo: tipo === "rollos" ? "data-piso-n" : "data-piso-m"};
+  } else {
+    d[tipo].splice(Number(b.getAttribute("data-k")), 1);
+  }
+  sumarPiso(r);
+  r.ts = Date.now();
+  pintar();
+  if (enfocar){
+    const inp = document.querySelector(`input[${enfocar.campo}][data-id="${r.id}"][data-tipo="${enfocar.tipo}"][data-k="${enfocar.k}"]`);
+    if (inp){ inp.focus(); inp.select(); }
+  }
+});
+// Cortadas: +1 o -1 a una variante (sale una de 5M, se toca + en 5M) o escribir el número directo.
+// El apartado es desplegable para que no estorbe (Miguel, 3/12/2026): cerrado muestra solo el total.
+$("lista").addEventListener("click", e => {
+  const t = e.target.closest("[data-cortes-toggle]");
+  if (t){
+    const i = porId(t.getAttribute("data-id"));
+    if (i === -1) return;
+    auditoriaDia[i].cortesAbierto = !auditoriaDia[i].cortesAbierto;
+    pintar();
+    return;
+  }
+  const b = e.target.closest("[data-corte]");
+  if (!b) return;
+  if (bloqueada()) return;
+  const i = porId(b.getAttribute("data-id"));
+  if (i === -1) return;
+  const r = auditoriaDia[i];
+  if (!r.almacen){ sinAlmacen(r); return; }
+  const d = detallePiso(r), m = b.getAttribute("data-m");
+  d.cortes[m] = Math.max(0, (Number(d.cortes[m]) || 0) + Number(b.getAttribute("data-corte")));
+  if (!d.cortes[m]) delete d.cortes[m];
+  sumarPiso(r);
+  r.ts = Date.now();
+  pintar();
+});
+$("lista").addEventListener("change", e => {
+  if (!e.target.matches("input[data-corte-n]")) return;
+  if (bloqueada()){ pintar(); return; }
+  const i = porId(e.target.getAttribute("data-id"));
+  if (i === -1) return;
+  const r = auditoriaDia[i];
+  const d = detallePiso(r);
+  if (!d) return;
+  const m = e.target.getAttribute("data-m");
+  const n = Math.max(0, parseInt(e.target.value, 10) || 0);
+  if (n) d.cortes[m] = n; else delete d.cortes[m];
+  sumarPiso(r);
+  r.ts = Date.now();
+  pintar();
+});
+$("lista").addEventListener("change", e => {
+  if (!e.target.matches("input[data-piso-n],input[data-piso-m]")) return;
+  if (bloqueada()){ pintar(); return; }
+  const i = porId(e.target.getAttribute("data-id"));
+  if (i === -1) return;
+  const r = auditoriaDia[i];
+  const d = detallePiso(r);
+  if (!d) return;
+  const f = (d[e.target.getAttribute("data-tipo")] || [])[Number(e.target.getAttribute("data-k"))];
+  if (!f) return;
+  const v = e.target.value === "" ? "" : Math.max(0, Number(e.target.value) || 0);
+  if (e.target.hasAttribute("data-piso-n")) f.n = v; else f.m = v;
+  sumarPiso(r);
+  r.ts = Date.now();
+  pintar();
+});
+
 // ---------------------------------------------------------------
 // Pintado
 // ---------------------------------------------------------------
 function pill(r){
   if (!r.almacen) return `<span class="pill nuevo">Elige almacén</span>`;
   if (r.fuera) return `<span class="pill nuevo">Fuera de Odoo</span>`;
-  const dif = r.contado - (r.disponible === undefined ? r.aMano : r.disponible);
-  if (dif === 0) return `<span class="pill cuadra">Cuadra</span>`;
-  if (dif > 0) return `<span class="pill sobra">+${dif} sobran</span>`;
-  return `<span class="pill falta">${dif} faltan</span>`;
+  const dif = num2(r.contado - (r.disponible === undefined ? r.aMano : r.disponible));
+  const u = r.piso ? " m" : "";
+  if (Math.abs(dif) < 0.005) return `<span class="pill cuadra">Cuadra</span>`;
+  if (dif > 0) return `<span class="pill sobra">+${r.piso ? fmtM(dif) : dif}${u} sobran</span>`;
+  return `<span class="pill falta">${r.piso ? "-" + fmtM(-dif) : dif}${u} faltan</span>`;
 }
 function pintarPill(id){
   const r = auditoriaDia[porId(id)];
@@ -1154,10 +1358,11 @@ function pintarPill(id){
 
 function kpis(){
   const reales = contadas();
-  const pz = reales.reduce((a,r) => a + r.contado, 0);
+  const pz = reales.filter(r => !r.piso).reduce((a,r) => a + r.contado, 0);
+  const m = reales.filter(r => r.piso).reduce((a,r) => a + r.contado, 0);   // pisos: metros aparte
   const dif = reales.filter(difiere).length;
   $("kRen").textContent = reales.length;
-  $("kPz").textContent = pz;
+  $("kPz").textContent = pz + (m ? " · " + fmtM(m) + " m" : "");
   $("kDif").textContent = dif;
   $("kpiDif").classList.toggle("marcado", dif > 0);
   $("cTodos").textContent = auditoriaDia.length;
@@ -1172,8 +1377,9 @@ function recuadros(r){
   return `<div class="desglose">` + ALMACENES.map(a => {
     const w = (r.almacenes && r.almacenes[a]) || {aMano:0, disponible:0, salidas:[]};
     const n = a === r.almacen ? r.contado : c[a];
+    const u = r.piso ? " m" : " pz";
     return `<button class="alm ${r.almacen === a ? "on" : ""} ${n !== undefined ? "contado" : ""}" data-alm-sel data-id="${r.id}" data-alm="${esc(a)}"
-              title="${esc(a)}"><b>${dispDe(w)}</b>${esc(CODIGOS[a] || a)}<i>${n !== undefined ? n + " pz" : "&nbsp;"}</i></button>`;
+              title="${esc(a)}"><b>${r.piso ? fmtM(dispDe(w)) : dispDe(w)}</b>${esc(CODIGOS[a] || a)}<i>${n !== undefined ? (r.piso ? fmtM(n) : n) + u : "&nbsp;"}</i></button>`;
   }).join("") + `</div>`;
 }
 
@@ -1204,7 +1410,14 @@ function pintar(){
       <div class="t-nombre">${esc(r.nombre)}</div>
       ${r.listaNota ? `<div class="t-lista">${r.listaOrden ? "<b>#" + r.listaOrden + "</b> · " : ""}${esc(r.listaNota)}</div>` : ""}
       ${r.kitNota ? `<div class="t-lista"><b>Kit</b> · ${esc(r.kitNota.replace(/^Kit:\s*/, ""))}. La existencia sale de sus piezas.</div>` : ""}
+      ${r.piso ? `<div class="t-lista"><b>Piso en metros</b> · ${(r.variantes || []).length} variantes de Odoo sumadas en metros (disponible para uso).</div>` : ""}
       ${recuadros(r)}
+      ${r.piso ? pisoHtml(r, conAlm) : ""}
+      ${r.familiaPiso && !r.piso ? `
+      <div class="paqline">
+        <span class="paqinfo">Este color también se cuenta en metros (rollos y piezas)</span>
+        <button class="paqbtn" data-metros="${esc(r.familiaPiso)}">En metros</button>
+      </div>` : ""}
       ${r.porPaquete && conAlm ? `
       <div class="paqline">
         <span class="paqinfo">${(r.contado / r.porPaquete).toLocaleString("es-MX", {maximumFractionDigits:2})} de ${(r.disponible / r.porPaquete).toLocaleString("es-MX", {maximumFractionDigits:2})} paquetes de ${r.porPaquete}</span>
@@ -1219,6 +1432,7 @@ function pintar(){
         </button>
         <button class="borrarbtn" data-borrar data-id="${r.id}" aria-label="Borrar el conteo de este SKU">Borrar</button>
       </div>
+      ${r.piso ? "" : `
       <div class="t-abajo">
         <div class="odoo">
           ${conAlm
@@ -1234,11 +1448,80 @@ function pintar(){
             <svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
           </button>
         </div>
-      </div>
+      </div>`}
     </div>`;
   }).join("");
 
   if (destacado) setTimeout(() => { destacado = null; }, 1300);
+}
+
+// Captura de un color de piso en el almacén elegido: rollos completos y piezas cortadas, todo en metros.
+// Lo que Odoo tiene del color en ese almacén, variante por variante: piezas × metros = metros.
+// Solo cuentan WH, TRANS, FLEX y Merma; FBA y ML Full no entran al AUDITOR (Miguel, 3/12/2026).
+function tablaPiso(r, alm){
+  const cod = CODIGOS[alm] || alm;
+  const filas = (r.variantes || []).map(v => {
+    const w = v.almacenes && v.almacenes[alm];
+    const n = w ? (w.disponible !== undefined ? w.disponible : w.aMano) : 0;
+    if (!n) return "";
+    const corte = String(v.sku).replace(r.sku + "-", "");
+    return `<tr><td>${esc(corte)}</td><td>${fmtM(n)} pz</td><td>× ${fmtM(v.metros)} m</td><td>${fmtM(n * v.metros)} m</td></tr>`;
+  }).filter(Boolean).join("");
+  const pzs = (r.variantes || []).reduce((a, v) => {
+    const w = v.almacenes && v.almacenes[alm];
+    return a + (w ? (w.disponible !== undefined ? w.disponible : w.aMano) : 0);
+  }, 0);
+  return `
+      <div class="piso-odoo">Odoo en ${esc(cod)} <span>(FBA y ML Full no entran)</span></div>
+      <table class="piso-tabla">
+        ${filas || `<tr><td colspan="4">Sin existencia en ${esc(cod)}</td></tr>`}
+        <tr class="suma"><td>Total</td><td>${fmtM(pzs)} pz</td><td></td><td>${fmtM(r.disponible)} m</td></tr>
+      </table>`;
+}
+
+function pisoHtml(r, conAlm){
+  if (!conAlm){
+    return `<div class="piso"><div class="piso-vacio">Toca el almacén que estás contando y captura los rollos completos y las piezas cortadas.<br>Odoo: ${esc(odooPisoTotal(r))}</div></div>`;
+  }
+  const d = detallePiso(r);
+  const fila = (tipo, f, k) => `
+      <div class="piso-fila">
+        <input type="number" min="0" inputmode="numeric" value="${f.n === "" ? "" : esc(f.n)}" placeholder="0" data-piso-n data-id="${r.id}" data-tipo="${tipo}" data-k="${k}" onfocus="this.select()">
+        <span>×</span>
+        <input type="number" min="0" step="0.01" inputmode="decimal" value="${f.m === "" ? "" : esc(f.m)}" placeholder="m" data-piso-m data-id="${r.id}" data-tipo="${tipo}" data-k="${k}" onfocus="this.select()">
+        <span>m</span>
+        <span class="igual">= ${fmtM((Number(f.n) || 0) * (Number(f.m) || 0))} m</span>
+        <button class="quitar" data-piso-quitar data-id="${r.id}" data-tipo="${tipo}" data-k="${k}" aria-label="Quitar esta fila">×</button>
+      </div>`;
+  return `
+      <div class="piso">
+        ${tablaPiso(r, r.almacen)}
+        <div class="piso-sec"><span>Rollos completos</span><button class="piso-add" data-piso-add="rollos" data-id="${r.id}">+ Rollo</button></div>
+        ${d.rollos.map((f, k) => fila("rollos", f, k)).join("") || `<div class="piso-vacio">Sin rollos completos</div>`}
+        <button class="piso-sec piso-desp ${r.cortesAbierto ? "abierto" : ""}" data-cortes-toggle data-id="${r.id}">
+          <span>Cortadas <i>${r.cortesAbierto ? "▲" : "▼"}</i></span>
+          <span>${(() => { const t = Object.values(d.cortes).reduce((a, n) => a + (Number(n) || 0), 0); return (t ? t + " pz · " : "") + fmtM(metrosCortes(d.cortes)) + " m"; })()}</span>
+        </button>
+        ${!r.cortesAbierto ? "" : cortesDe(r).map(c => {
+          const n = Number(d.cortes[c.metros]) || 0;
+          return `
+        <div class="corte">
+          <div class="corte-nom"><b>${esc(c.corte)}</b>${n ? " · " + fmtM(n * c.metros) + " m" : ""}</div>
+          <div class="controles">
+            <button class="cbtn" data-corte="-1" data-id="${r.id}" data-m="${c.metros}" aria-label="Quitar una de ${esc(c.corte)}">
+              <svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg>
+            </button>
+            <input type="number" min="0" inputmode="numeric" value="${n}" data-corte-n data-id="${r.id}" data-m="${c.metros}" onfocus="this.select()">
+            <button class="cbtn mas" data-corte="1" data-id="${r.id}" data-m="${c.metros}" aria-label="Sumar una de ${esc(c.corte)}">
+              <svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
+            </button>
+          </div>
+        </div>`; }).join("") || `<div class="piso-vacio">Odoo no tiene variantes de este color</div>`}
+        ${r.cortesAbierto ? `<div class="piso-fin"></div>` : ""}
+        <div class="piso-sec"><span>Otro metraje</span><button class="piso-add" data-piso-add="piezas" data-id="${r.id}">+ Pieza</button></div>
+        ${d.piezas.map((f, k) => fila("piezas", f, k)).join("") || `<div class="piso-vacio">Para piezas que no son de ninguna variante (2.5 m, 7 m...)</div>`}
+        <div class="piso-total"><span>Contado en ${esc(CODIGOS[r.almacen] || r.almacen)}</span><b>${fmtM(r.contado)} m</b></div>
+      </div>`;
 }
 
 // ---------------------------------------------------------------
@@ -1548,7 +1831,11 @@ async function cargarAuditoria(reg){
     if (EN_VIVO){
       try{
         const j = await (await fetch("/api/sku?sku=" + encodeURIComponent(sku))).json();
-        if (j.ok){ d = {nombre: j.nombre, metros: j.metros || 0, almacenes: j.almacenes, kit: j.kit || ""}; conOdoo++; }
+        if (j.ok){
+          d = {nombre: j.nombre, metros: j.metros || 0, almacenes: j.almacenes, kit: j.kit || "", familiaPiso: j.familiaPiso || ""};
+          if (j.piso){ d.piso = true; d.variantes = j.variantes || []; }
+          conOdoo++;
+        }
       } catch(e){ d = null; }
     } else {
       d = CATALOGO[sku] || null;
@@ -1557,7 +1844,14 @@ async function cargarAuditoria(reg){
     const fila = {id: siguienteId++, sku, nombre: d ? d.nombre : "(sin datos de Odoo)", almacen: null,
       almacenes: (d && d.almacenes) || almacenesVacios(), porPaquete, paso: porPaquete || 1,
       aMano: 0, disponible: 0, enSalida: 0, metros: d ? (d.metros || 0) : 0, kitNota: d ? (d.kit || "") : "",
+      familiaPiso: d ? (d.familiaPiso || "") : "",
       contado: 0, ts: Date.now(), fuera: !d, conteos: Object.assign({}, g.conteos)};
+    if (d && d.piso){
+      // Piso en metros: lo contado se retoma como una sola pieza con esos metros; se corrige en la tarjeta.
+      fila.piso = true; fila.unidad = "m"; fila.variantes = d.variantes; fila.porPaquete = 0; fila.paso = 1;
+      fila.detalle = {};
+      Object.keys(fila.conteos).forEach(a => { fila.detalle[a] = {rollos: [], piezas: [{n: 1, m: num2(fila.conteos[a])}]}; });
+    }
     if (g.nota) fila.nota = g.nota;
     if (g.fotoUrl) fila.fotoUrl = g.fotoUrl;
     const alms = Object.keys(fila.conteos);
@@ -2080,9 +2374,9 @@ function construirXlsx(filas0){
   const linea = r => [
     txt(r.sku), txt(r.almacen), nmr(r.aMano), nmr(r.enSalida),
     nmr(disp(r)), nmr(r.contado),
-    r.metros ? nmr(r.contado * r.metros) : txt("—"),
+    r.piso ? nmr(r.contado) : (r.metros ? nmr(r.contado * r.metros) : txt("—")),
     nmr(r.contado - disp(r)), txt(r.quien),
-    txt(r.nota || (r.fotoArchivo || r.foto || r.fotoUrl ? "Con foto" : "—")),
+    txt([r.piso ? r.detalleMetros : "", r.nota].filter(Boolean).join(" · ") || (r.fotoArchivo || r.foto || r.fotoUrl ? "Con foto" : "—")),
     ...(r.fotoUrl && !r.foto ? [txt(r.fotoUrl)] : [])
   ];
   const filas = [enc, ...datos.map(linea)];
@@ -2269,6 +2563,12 @@ async function guardarRegistro(auditado){
     });
     delete copia.almacenes;
     delete copia.conteos;
+    // Piso en metros: existencias y contado van en metros; el detalle de rollos y piezas va en la incidencia.
+    if (copia.piso){
+      copia.unidad = "m";
+      copia.nota = [copia.detalleMetros, copia.nota].filter(Boolean).join(" · ");
+      delete copia.detalle;
+    }
     return copia;
   });
   const codigos = [];
