@@ -861,19 +861,27 @@ const cortesDe = r => (r.variantes || []).slice().sort((a, b) => a.metros - b.me
   .map(v => ({sku: v.sku, metros: Number(v.metros) || 0, corte: String(v.sku).replace(r.sku + "-", "")}));
 // Metros que se proponen al agregar un rollo: la variante más larga del color (10 m, 25 m, 30 m...).
 const rolloDe = r => Math.max(0, ...(r.variantes || []).map(v => Number(v.metros) || 0)) || 10;
-// Texto del detalle de un almacén, para la Incidencia del Sheets y la responsiva.
-function textoPiso(r, alm){
+// Detalle de un almacén en texto: {rollos, cortadas, otros}. Rollos y Cortadas van a sus columnas de la
+// pestaña PISOS del Sheets (Miguel, 3/12/2026); "otros" son piezas que no son de ninguna variante.
+function partesPiso(r, alm){
   const d = r.detalle && r.detalle[alm];
-  if (!d) return "";
+  if (!d) return {rollos: "", cortadas: "", otros: ""};
   const lista = filas => (filas || []).filter(f => Number(f.n) > 0 && Number(f.m) > 0)
     .map(f => Number(f.n) + " × " + fmtM(f.m) + " m").join(", ");
+  return {
+    rollos: lista(d.rollos),
+    cortadas: cortesDe(r).filter(c => Number((d.cortes || {})[c.metros]) > 0)
+      .map(c => d.cortes[c.metros] + " de " + c.corte).join(", "),
+    otros: lista(d.piezas),
+  };
+}
+// Todo el detalle en una línea, para el Excel y la responsiva.
+function textoPiso(r, alm){
+  const p = partesPiso(r, alm);
   const partes = [];
-  const ro = lista(d.rollos), pz = lista(d.piezas);
-  const co = cortesDe(r).filter(c => Number((d.cortes || {})[c.metros]) > 0)
-    .map(c => d.cortes[c.metros] + " de " + c.corte).join(", ");
-  if (ro) partes.push("Rollos " + ro);
-  if (co) partes.push("Cortadas " + co);
-  if (pz) partes.push("Otros " + pz);
+  if (p.rollos) partes.push("Rollos " + p.rollos);
+  if (p.cortadas) partes.push("Cortadas " + p.cortadas);
+  if (p.otros) partes.push("Otros " + p.otros);
   return partes.length ? "Metros contados: " + partes.join(" · ") : "";
 }
 // Lo que Odoo tiene del color en un almacén, variante por variante: 860×1 m + 28×3 m + ...
@@ -898,7 +906,11 @@ function renglonesDe(r){
     const w = (r.almacenes && r.almacenes[a]) || {aMano:0, disponible:0, salidas:[]};
     const x = Object.assign({}, r, {almacen: a, aMano: w.aMano || 0, disponible: dispDe(w),
                                     enSalida: salidasDe(w), contado: c[a] || 0});
-    if (r.piso){ x.unidad = "m"; x.detalleMetros = textoPiso(r, a); }
+    if (r.piso){
+      const p = partesPiso(r, a);
+      x.unidad = "m"; x.detalleMetros = textoPiso(r, a);
+      x.rollos = p.rollos; x.cortadas = p.cortadas; x.otros = p.otros;
+    }
     if (k > 0){ delete x.nota; delete x.foto; delete x.fotoAncho; delete x.fotoAlto; delete x.fotoArchivo; delete x.fotoUrl; }
     return x;
   });
@@ -2588,11 +2600,13 @@ async function guardarRegistro(auditado){
     });
     delete copia.almacenes;
     delete copia.conteos;
-    // Piso en metros: existencias y contado van en metros; el detalle de rollos y piezas va en la incidencia.
+    // Piso en metros: existencias y contado van en metros; rollos y cortadas van en sus propios campos
+    // (columnas Rollos y Cortadas de la pestaña PISOS) y la incidencia queda solo con la nota.
     if (copia.piso){
       copia.unidad = "m";
-      copia.nota = [copia.detalleMetros, copia.nota].filter(Boolean).join(" · ");
+      copia.color = copia.nombre || "";
       delete copia.detalle;
+      delete copia.variantes;
     }
     return copia;
   });

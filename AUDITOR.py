@@ -591,6 +591,8 @@ def filas_para_sheets(registro):
     quien_reg = registro.get("quien") or ""
     grupos, orden = {}, []
     for i, r in enumerate(registro.get("renglones") or []):
+        if es_piso(r):                # los pisos en metros van a la pestaña PISOS (filas_pisos_para_sheets)
+            continue
         sku = (r.get("sku") or "").strip().upper()
         if sku not in grupos:
             grupos[sku] = []
@@ -627,6 +629,93 @@ def filas_para_sheets(registro):
         ])
         n = len(filas) - 1
         cols = [COLUMNAS_ALMACEN[c] for c in contados if c in COLUMNAS_ALMACEN]
+        if cols:
+            marcas.append({"fila": n, "columnas": cols})
+        for i, r in rs:
+            if r.get("fotoArchivo"):
+                foto_por_fila[n] = i
+                break
+            if r.get("fotoUrl"):
+                enlaces.append({"fila": n, "url": r.get("fotoUrl")})
+                break
+    return filas, marcas, foto_por_fila, enlaces
+
+
+# ---------------------------------------------------------------- pisos en metros al Sheets
+# Pestaña PISOS (Miguel, 3/12/2026): una fila por color, todo en metros, con el detalle en columnas:
+# Fecha, SKU, Color, WH, TRANS, FLEX, MERMA, Contado, Diferencia, Rollos, Cortadas, Quién contó,
+# Incidencia, Auditoría (y Foto, que agrega el recibidor). Los pisos no van a la pestaña de piezas.
+COLUMNAS_ALMACEN_PISOS = {"WH": 4, "TRANS": 5, "AMSF": 6, "ME": 7}
+
+
+def es_piso(r):
+    return bool(r.get("piso")) or r.get("unidad") == "m"
+
+
+def metros_si_se_puede(v):
+    """Metros con dos decimales; si es entero, sin decimales."""
+    try:
+        f = round(float(v), 2)
+    except Exception:
+        return v
+    return int(f) if f == int(f) else f
+
+
+def filas_pisos_para_sheets(registro):
+    """Igual que filas_para_sheets pero solo con los pisos en metros, para la pestaña PISOS.
+    Devuelve (filas, marcas, foto_por_fila, enlaces)."""
+    fecha = registro.get("fecha_corta") or registro.get("fecha") or ""
+    folio = registro.get("nombre") or registro.get("id") or ""
+    quien_reg = registro.get("quien") or ""
+    grupos, orden = {}, []
+    for i, r in enumerate(registro.get("renglones") or []):
+        if not es_piso(r):
+            continue
+        sku = (r.get("sku") or "").strip().upper()
+        if sku not in grupos:
+            grupos[sku] = []
+            orden.append(sku)
+        grupos[sku].append((i, r))
+    filas, marcas, foto_por_fila, enlaces = [], [], {}, []
+    for sku in orden:
+        rs = grupos[sku]
+        ex = {}
+        for _, r in rs:
+            if isinstance(r.get("existencias"), dict):
+                ex.update(r["existencias"])
+        contados, rollos, cortadas = {}, [], []
+        for _, r in rs:
+            if r.get("almacen"):
+                cod = codigo_almacen(r.get("almacen"))
+                ex[cod] = disponible_de(r)
+                contados[cod] = contados.get(cod, 0) + (r.get("contado") or 0)
+                # Con varios almacenes, cada detalle lleva su almacen adelante.
+                pref = (cod + ": ") if len(rs) > 1 else ""
+                if r.get("rollos"):
+                    rollos.append(pref + r["rollos"])
+                piezas = [r.get("cortadas") or "", ("Otros " + r["otros"]) if r.get("otros") else ""]
+                piezas = [p for p in piezas if p]
+                if piezas:
+                    cortadas.append(pref + " · ".join(piezas))
+        if contados:
+            total_odoo = sum(ex.get(c) or 0 for c in ORDEN_ALMACENES)
+            contado = metros_si_se_puede(sum(contados.values()))
+            diferencia = metros_si_se_puede(sum(contados.values()) - total_odoo)
+        else:
+            contado = diferencia = ""
+        notas = [r.get("nota") for _, r in rs if r.get("nota")]
+        con_foto = any(r.get("fotoArchivo") or r.get("fotoUrl") for _, r in rs)
+        incidencia = " · ".join(notas) or ("Con foto" if con_foto else "")
+        quien = next((r.get("quien") for _, r in rs if r.get("quien")), None) or quien_reg
+        color = next((r.get("color") or r.get("nombre") for _, r in rs if r.get("color") or r.get("nombre")), "")
+        filas.append([
+            fecha, sku, color,
+            metros_si_se_puede(ex.get("WH", "")), metros_si_se_puede(ex.get("TRANS", "")),
+            metros_si_se_puede(ex.get("AMSF", "")), metros_si_se_puede(ex.get("ME", "")),
+            contado, diferencia, " · ".join(rollos), " · ".join(cortadas), quien, incidencia, folio,
+        ])
+        n = len(filas) - 1
+        cols = [COLUMNAS_ALMACEN_PISOS[c] for c in contados if c in COLUMNAS_ALMACEN_PISOS]
         if cols:
             marcas.append({"fila": n, "columnas": cols})
         for i, r in rs:
@@ -692,6 +781,22 @@ def renglones_por_sku(registro):
             "contado_por_almacen": por_almacen,
             "contado": contado, "diferencia": diferencia,
             "quien": f[8], "incidencia": f[9],
+            "fotos": fotos_por_sku.get(sku, []),
+        })
+    # Pisos en metros, al final, con su unidad y el detalle de rollos y cortadas.
+    filas_p, marcas_p, _, _ = filas_pisos_para_sheets(registro)
+    columna_a_codigo_p = {v: k for k, v in COLUMNAS_ALMACEN_PISOS.items()}
+    for n, f in enumerate(filas_p):
+        sku = f[1]
+        contados = [columna_a_codigo_p[c] for m in marcas_p if m["fila"] == n for c in m["columnas"]]
+        salida.append({
+            "sku": sku, "color": f[2], "unidad": "m",
+            "WH": f[3], "TRANS": f[4], "AMSF": f[5], "ME": f[6],
+            "contados": contados,
+            "contado_por_almacen": dict(contado_por_sku.get(sku, {})),
+            "contado": f[7], "diferencia": f[8],
+            "rollos": f[9], "cortadas": f[10],
+            "quien": f[11], "incidencia": f[12],
             "fotos": fotos_por_sku.get(sku, []),
         })
     return salida
@@ -776,15 +881,28 @@ def fotos_para_sheets(registro, foto_por_fila):
 
 
 def enviar_a_sheets(registro):
-    """Pega la auditoria en la pestaña AUDITORIAS (un renglon por SKU) y sube las fotos."""
+    """Pega la auditoria en la pestaña AUDITORIAS (un renglon por SKU) y los pisos en metros en la
+    pestaña PISOS (recibidor v6.7), y sube las fotos."""
     filas, marcas, foto_por_fila, enlaces = filas_para_sheets(registro)
-    if not filas:
+    filas_p, marcas_p, foto_por_fila_p, enlaces_p = filas_pisos_para_sheets(registro)
+    if not filas and not filas_p:
         return {"ok": False, "error": "La auditoría no trae renglones."}
-    r = hablar_con_sheets({"accion": "pegar", "filas": filas, "marcas": marcas, "enlaces": enlaces,
-                           "fotos": fotos_para_sheets(registro, foto_por_fila)})
+    cuerpo = {"accion": "pegar", "filas": filas, "marcas": marcas, "enlaces": enlaces,
+              "fotos": fotos_para_sheets(registro, foto_por_fila)}
+    if filas_p:
+        cuerpo.update({"filas_pisos": filas_p, "marcas_pisos": marcas_p, "enlaces_pisos": enlaces_p,
+                       "fotos_pisos": fotos_para_sheets(registro, foto_por_fila_p)})
+    r = hablar_con_sheets(cuerpo)
     if not r.get("ok"):
-        return {"ok": False, "error": r.get("error") or "El Sheets no aceptó los datos."}
+        err = r.get("error") or "El Sheets no aceptó los datos."
+        if filas_p and not filas and "no llegaron" in err.lower():
+            err = "El recibidor publicado no conoce la pestaña PISOS: pega la versión 6.7 en Apps Script."
+        return {"ok": False, "error": err}
     salida = {"ok": True, "pegadas": r.get("pegadas", len(filas))}
+    if filas_p:
+        salida["pegadas_pisos"] = r.get("pegadas_pisos", 0)
+        if not r.get("pegadas_pisos"):
+            salida["avisos"] = ["Los pisos en metros no se pegaron: el recibidor publicado no conoce la pestaña PISOS (pega la versión 6.7)."]
     if "fotos" in r:
         salida["fotos"] = r.get("fotos")
     else:
@@ -793,7 +911,7 @@ def enviar_a_sheets(registro):
     urls = []
     for u in (r.get("urls") or []):
         try:
-            i = foto_por_fila.get(int(u.get("fila")))
+            i = (foto_por_fila_p if u.get("piso") else foto_por_fila).get(int(u.get("fila")))
         except Exception:
             i = None
         if i is not None and u.get("url"):
@@ -801,7 +919,7 @@ def enviar_a_sheets(registro):
     if urls:
         salida["urls"] = urls
     if r.get("avisos"):
-        salida["avisos"] = r.get("avisos")
+        salida["avisos"] = (salida.get("avisos") or []) + list(r.get("avisos"))
     if r.get("version"):
         salida["version"] = r.get("version")
     return salida
