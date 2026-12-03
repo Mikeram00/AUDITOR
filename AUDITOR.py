@@ -624,6 +624,22 @@ def corregir_existencias_hoja(folio, skus):
     return {"ok": True, "corregidos": r.get("corregidos", 0), "filas": filas, "avisos": avisos}
 
 
+def marcar_contados_hoja(folio, almacenes, skus=None):
+    """Sombrea en la hoja los almacenes contados de un folio ya pegado (recibidor v6.6), para
+    auditorias que se acomodaron a mano y quedaron sin el verde; sin el verde la pantalla del
+    Registro no sabe que almacen se conto (Miguel, 3/12/2026). almacenes = ["WH", "TRANS", ...]."""
+    codigos = [codigo_almacen(a) for a in (almacenes or []) if a]
+    if not folio or not codigos:
+        return {"ok": False, "error": "Falta el folio o los almacenes."}
+    r = hablar_con_sheets({"accion": "marcar_contados", "folio": folio, "almacenes": codigos,
+                           "skus": [s for s in (skus or []) if s]})
+    if not r.get("ok"):
+        if "desconocida" in str(r.get("error") or "").lower():
+            r["error"] = "El recibidor publicado no sabe marcar contados: pega la versión 6.6 en Apps Script."
+        return {"ok": False, "error": r.get("error") or "El Sheets no aceptó la marca."}
+    return {"ok": True, "marcados": r.get("marcados", 0), "almacenes": codigos}
+
+
 def fotos_para_sheets(registro, foto_por_fila):
     """Las fotos de las incidencias, para que el Sheets las suba a Drive y pegue el enlace en su fila."""
     fotos = []
@@ -1542,6 +1558,21 @@ class Manejador(SimpleHTTPRequestHandler):
                 return self._json({"ok": False, "error": "No encontré esa auditoría."})
             skus = [r.get("sku") for r in (reg.get("renglones") or [])]
             return self._json(corregir_existencias_hoja(reg.get("nombre") or "", skus))
+        # Sombrea en la hoja los almacenes contados de una auditoria ya pegada (recibidor v6.6).
+        # Manda {"id": ... o "folio": ..., "almacenes": ["WH"], "skus": [...] (opcional)}.
+        if ruta.path == "/api/marcar_contados":
+            try:
+                largo = int(self.headers.get("Content-Length") or 0)
+                datos = json.loads(self.rfile.read(largo).decode("utf-8")) if largo else {}
+            except Exception:
+                datos = {}
+            folio = datos.get("folio") or ""
+            if not folio and datos.get("id"):
+                reg = leer_registro(datos.get("id") or "")
+                if not reg:
+                    return self._json({"ok": False, "error": "No encontré esa auditoría."})
+                folio = reg.get("nombre") or ""
+            return self._json(marcar_contados_hoja(folio, datos.get("almacenes") or [], datos.get("skus") or []))
         if ruta.path == "/api/subir":
             try:
                 largo = int(self.headers.get("Content-Length") or 0)

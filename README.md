@@ -34,6 +34,10 @@ Todo pasa por el recibidor de Apps Script (`RECIBIDOR SHEETS.gs.txt`, versión 6
   Si la pestaña no se llama AUDITORIAS, usa la primera que traiga ese encabezado (nunca INDICE ni
   BORRADAS). Al abrir la dirección `/exec` en el navegador dice qué pestaña usa y en qué fila están
   los encabezados.
+  El sombreado verde de WH, TRANS, FLEX o MERMA es lo que le dice al Registro qué almacén se contó.
+  Si una auditoría se acomodó a mano y quedó sin color, la acción `marcar_contados` del recibidor
+  (v6.6; puerta `/api/marcar_contados` del programa con el folio y los almacenes) la pinta; y al
+  leer, cualquier relleno en esas celdas cuenta como contado, no solo el verde exacto.
 - **Carpeta de Drive "AUDITOR - REGISTROS"**: un archivo JSON por auditoría, con todos sus renglones
   y los enlaces de las fotos. Es la memoria del registro. Lo borrado se mueve a la subcarpeta BORRADOS.
 - **Pestaña INDICE (oculta)**: el índice (un renglón por auditoría con su archivo de Drive). La pantalla
