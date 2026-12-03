@@ -415,6 +415,9 @@ CODIGO_DE_ALMACEN.update({k: k for k in ALMACENES})
 # Acomodo de la pestaña AUDITORIAS (Miguel, 1/12/2026 por la tarde), un renglon por SKU:
 # A Fecha, B SKU, C WH, D TRANS, E FLEX, F MERMA, G Contado, H Diferencia,
 # I Quien conto, J Incidencia, K Auditoria, L Foto (la pega el recibidor).
+# Desde el 3/12/2026 la hoja trae un titulo en la fila 1 y los encabezados en la fila 2, y
+# "Quien conto" y "Auditoria" van combinados para todos los SKU de la auditoria. De eso se
+# encarga el recibidor (v6.5): aqui se siguen mandando los 11 valores en cada renglon.
 # C a F = lo que Odoo tenia DISPONIBLE PARA USO en cada almacen al contar (a la mano menos lo
 #         reservado; Miguel, 2/12/2026), los contados se sombrean.
 # Contado = suma de lo contado en los almacenes contados.
@@ -753,8 +756,9 @@ def marcar_sheets(ident, resultado):
 
 # ---------------------------------------------------------------- registro en Drive
 # El disco de Render se borra en cada deploy, asi que la memoria del registro vive en Drive:
-# un JSON por auditoria en la carpeta "AUDITOR - REGISTROS" y un indice en la pestaña REGISTRO
-# del Sheets. Todo pasa por el recibidor de Apps Script (hablar_con_sheets).
+# un JSON por auditoria en la carpeta "AUDITOR - REGISTROS" y un indice en la pestaña oculta INDICE
+# del Sheets (hasta el 2/12/2026 se llamaba REGISTRO; el recibidor v6.5 la crea y la vuelve a llenar
+# desde Drive si falta). Todo pasa por el recibidor de Apps Script (hablar_con_sheets).
 CAMPOS_LISTA = ("id", "nombre", "parte", "guardado", "hora", "fecha", "fecha_corta",
                 "modo", "almacenes", "quien", "dispositivo", "concepto", "sheets",
                 "total_renglones", "skus", "con_diferencia", "piezas_contadas", "incidencias")

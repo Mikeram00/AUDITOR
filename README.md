@@ -18,18 +18,29 @@ guardada se manda también al Google Sheets de auditorías y se guarda completa 
 
 ## Qué llega al Google Sheets y al Drive
 
-Todo pasa por el recibidor de Apps Script (`RECIBIDOR SHEETS.gs.txt`, versión 6):
+Todo pasa por el recibidor de Apps Script (`RECIBIDOR SHEETS.gs.txt`, versión 6.5):
 
 - **Pestaña AUDITORIAS**: un renglón por SKU. Columnas: Fecha, SKU, WH, TRANS, FLEX, MERMA
   (lo que Odoo tenía disponible para uso en cada almacén al contar, es decir a la mano menos lo
   reservado, cambio del 2/12/2026; los almacenes que sí se contaron
   quedan sombreados en verde), Contado (suma de lo contado), Diferencia (Contado menos la suma
   de WH, TRANS, FLEX y MERMA), Quién contó, Incidencia, Auditoría (folio) y Foto (enlace a
-  Drive, columna L). Si un SKU se contó en WH y en TRANS, va en un solo renglón.
+  Drive). Si un SKU se contó en WH y en TRANS, va en un solo renglón.
+  Acomodo limpio de Miguel (3/12/2026): la fila 1 es el título "AUDITORIAS", los encabezados van en
+  la fila 2 y "Quién contó" y "Auditoría" se escriben una sola vez por auditoría, en celdas combinadas
+  que abarcan todos sus SKU. El recibidor busca solo el renglón de encabezados (el que trae SKU y
+  Auditoría), combina esas dos columnas al pegar, alarga el filtro de la hoja a los renglones nuevos y,
+  al leer, rellena las celdas combinadas hacia abajo para saber de qué auditoría es cada renglón.
+  Si la pestaña no se llama AUDITORIAS, usa la primera que traiga ese encabezado (nunca INDICE ni
+  BORRADAS). Al abrir la dirección `/exec` en el navegador dice qué pestaña usa y en qué fila están
+  los encabezados.
 - **Carpeta de Drive "AUDITOR - REGISTROS"**: un archivo JSON por auditoría, con todos sus renglones
   y los enlaces de las fotos. Es la memoria del registro. Lo borrado se mueve a la subcarpeta BORRADOS.
-- **Pestaña REGISTRO**: el índice (un renglón por auditoría con su archivo de Drive). La pantalla
-  "Registro de auditorías" se arma desde aquí, por eso sobrevive a los reinicios de Render.
+- **Pestaña INDICE (oculta)**: el índice (un renglón por auditoría con su archivo de Drive). La pantalla
+  "Registro de auditorías" se arma desde aquí, por eso sobrevive a los reinicios de Render. Hasta el
+  2/12/2026 se llamaba REGISTRO; si esa pestaña sigue siendo el índice el recibidor la renombra y la
+  oculta, y si no existe ninguna la crea y la vuelve a llenar con los JSON de Drive (guardados y
+  borrados). Se ve con Ver > Hojas ocultas; no hace falta tocarla.
 - **Carpeta de Drive "AUDITOR - INCIDENCIAS"**: las fotos.
 
 Las auditorías anteriores a la versión 6 que solo existen como renglones en AUDITORIAS también
@@ -99,7 +110,7 @@ auditado en el celular repite la misma condición en una línea.
 
 El PDF se abre en otra pestaña para verlo o imprimirlo y, al mismo tiempo, se guarda en la carpeta
 de Drive **AUDITOR - RESPONSIVAS**; el enlace queda en el registro y en la columna Responsiva de la
-pestaña REGISTRO. Si se vuelve a generar, reemplaza al anterior con el mismo folio.
+pestaña oculta INDICE. Si se vuelve a generar, reemplaza al anterior con el mismo folio.
 
 Lo genera el servidor con la librería `reportlab` (está en `requirements.txt`; en la computadora
 se instala con `pip install reportlab pillow`). Odoo sigue en solo lectura: la responsiva no modifica nada.
