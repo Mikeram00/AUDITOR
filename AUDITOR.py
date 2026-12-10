@@ -1675,8 +1675,17 @@ class Manejador(SimpleHTTPRequestHandler):
             return self._pedir_codigo()
 
         agente = self.headers.get("User-Agent") or ""
+        # Menú principal (desde el 10/12/2026): dos entradas, Auditorías y Recepciones.
         if ruta.path in ("/", "/index.html"):
+            self.path = "/inicio.html"
+            return super().do_GET()
+        # El AUDITOR de siempre: celular o computadora según el aparato.
+        if ruta.path == "/auditorias":
             self.path = "/movil.html" if MOVIL.search(agente) else "/index.html"
+            return super().do_GET()
+        # Sección nueva de Recepciones.
+        if ruta.path == "/recepciones":
+            self.path = "/recepciones.html"
             return super().do_GET()
         if ruta.path == "/movil":
             self.path = "/movil.html"

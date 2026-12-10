@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Recepciones · Control Interno</title>
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/iconos/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/iconos/favicon-32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{ --negro:#000; --blanco:#fff; --gris:rgba(0,0,0,.55); --linea:rgba(0,0,0,.2); }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Montserrat","Helvetica Neue",Helvetica,Arial,sans-serif;background:var(--blanco);color:var(--negro);
+       padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  .wrap{max-width:900px;margin:0 auto;padding:24px 24px 48px}
+  a.menu{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+         color:var(--negro);text-decoration:none;border:1px solid var(--negro);border-radius:999px;padding:8px 14px}
+  a.menu:hover{background:var(--negro);color:var(--blanco)}
+  .kicker{margin-top:28px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gris)}
+  h1{font-size:clamp(28px,5vw,42px);font-weight:900;letter-spacing:-.02em;margin-top:6px}
+  .sello{display:inline-block;margin-top:12px;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+         border:1px solid var(--negro);border-radius:999px;padding:5px 11px}
+  .caja{margin-top:28px;border:1px solid var(--linea);border-radius:18px;padding:22px}
+  .caja h2{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px}
+  .caja p,.caja li{font-size:13px;line-height:1.55;color:var(--gris)}
+  .caja ul{margin-left:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="menu" href="/">‹ Menú</a>
+  <div class="kicker">Control Interno</div>
+  <h1>Recepciones</h1>
+  <span class="sello">Odoo solo lectura</span>
+
+  <div class="caja">
+    <h2>En construcción</h2>
+    <p>Aquí se va a capturar cada llegada de proveedor. La primera versión será la plantilla de pisos:</p>
+    <ul>
+      <li>Datos de la llegada: proveedor, fecha de entrega, fecha de entrada, OC interna, OC de Odoo y SKU.</li>
+      <li>Rollos y orden de corte por metros, con totales que se suman solos.</li>
+      <li>Revisión contra la orden de compra y lo recibido en Odoo, más existencias, venta por mes y meses de stock.</li>
+      <li>Se guarda en dos bases, el Google Sheets y los registros propios, y se comparan entre sí.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

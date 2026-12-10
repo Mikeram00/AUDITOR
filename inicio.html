@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Control Interno · CeroCero</title>
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AUDITOR">
+<link rel="apple-touch-icon" href="/iconos/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/iconos/favicon-32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{ --negro:#000; --blanco:#fff; --gris:rgba(0,0,0,.55); --linea:rgba(0,0,0,.85); }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"Montserrat","Helvetica Neue",Helvetica,Arial,sans-serif;
+    background:var(--blanco);color:var(--negro);
+    display:flex;flex-direction:column;
+    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  header{padding:28px 28px 0}
+  .kicker{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gris)}
+  h1{font-size:clamp(26px,5vw,40px);font-weight:900;letter-spacing:-.02em;margin-top:6px}
+  main{
+    flex:1;display:grid;gap:18px;padding:28px;align-content:center;
+    grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+    max-width:900px;width:100%;margin:0 auto;
+  }
+  a.tarjeta{
+    position:relative;display:flex;flex-direction:column;justify-content:flex-end;
+    min-height:230px;padding:30px 28px;border:1px solid var(--linea);border-radius:22px;
+    color:inherit;text-decoration:none;background:var(--blanco);
+    transition:background .15s,color .15s,transform .15s;
+  }
+  a.tarjeta .area{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+  a.tarjeta .nombre{font-size:clamp(30px,6vw,44px);font-weight:900;letter-spacing:-.02em;line-height:1.05;margin-top:10px}
+  a.tarjeta .detalle{font-size:12px;font-weight:600;color:var(--gris);margin-top:10px;max-width:80%}
+  a.tarjeta .flecha{
+    position:absolute;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;
+    background:var(--negro);color:var(--blanco);display:grid;place-items:center;
+    transition:background .15s,color .15s;
+  }
+  a.tarjeta .flecha svg{width:20px;height:20px}
+  a.tarjeta:hover,a.tarjeta:focus-visible{background:var(--negro);color:var(--blanco);outline:none}
+  a.tarjeta:hover .detalle,a.tarjeta:focus-visible .detalle{color:rgba(255,255,255,.65)}
+  a.tarjeta:hover .flecha,a.tarjeta:focus-visible .flecha{background:var(--blanco);color:var(--negro)}
+  a.tarjeta:active{transform:scale(.99)}
+  footer{padding:0 28px 22px;font-size:11px;font-weight:600;color:var(--gris);text-align:center}
+</style>
+</head>
+<body>
+  <header>
+    <div class="kicker">Control Interno · CeroCero</div>
+    <h1>¿A dónde vamos?</h1>
+  </header>
+
+  <main>
+    <a class="tarjeta" href="/auditorias">
+      <span class="area">Sección</span>
+      <span class="nombre">Auditorías</span>
+      <span class="detalle">Existencias por SKU contra Odoo.</span>
+      <span class="flecha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a>
+
+    <a class="tarjeta" href="/recepciones">
+      <span class="area">Sección</span>
+      <span class="nombre">Recepciones</span>
+      <span class="detalle">Llegadas de proveedor, factura y orden de corte.</span>
+      <span class="flecha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a>
+  </main>
+
+  <footer>Odoo solo lectura</footer>
+</body>
+</html>
