@@ -1600,6 +1600,160 @@ font-family:inherit;font-weight:700;font-size:12px;letter-spacing:.12em;text-tra
 
 
 # ---------------------------------------------------------------- servidor
+# ---------------------------------------------------------------- recepciones (10/12/2026)
+# Pendientes = recepciones de órdenes de compra en estado "Lista" en Odoo (solo lectura).
+# Supervisadas = las que Miguel revisó y están correctas; se guardan en REGISTROS/RECEPCIONES
+# (más una semilla con las ya revisadas, que viaja con el programa).
+RECEP_NOTAS = os.path.join(BASE, "recepciones_notas.json")      # alertas y enlaces de Slack por OC
+RECEP_SEMILLA = os.path.join(BASE, "recepciones_semilla.json")  # supervisadas de arranque
+RECEP_DIR = os.path.join(REGISTROS, "RECEPCIONES")
+RECEP_SUP = os.path.join(RECEP_DIR, "supervisadas.json")
+
+
+def _json_archivo(ruta, defecto):
+    try:
+        with open(ruta, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return defecto
+
+
+def _num(v):
+    try:
+        v = float(v)
+    except Exception:
+        return 0
+    return int(v) if v == int(v) else round(v, 2)
+
+
+def _dias_desde(fecha_odoo):
+    try:
+        return (datetime.utcnow() - datetime.strptime(str(fecha_odoo)[:19], "%Y-%m-%d %H:%M:%S")).days
+    except Exception:
+        return None
+
+
+def supervisadas_guardadas():
+    propias = _json_archivo(RECEP_SUP, {})
+    quitadas = set(propias.get("quitadas") or [])
+    vistas = {}
+    for r in (_json_archivo(RECEP_SEMILLA, []) or []) + (propias.get("supervisadas") or []):
+        if r.get("picking"):
+            vistas[r["picking"]] = r
+    lista = [r for k, r in vistas.items() if k not in quitadas]
+    lista.sort(key=lambda r: r.get("fecha") or "", reverse=True)
+    return lista
+
+
+def consultar_recepciones():
+    """Pendientes de validar (Odoo en vivo, solo lectura) y supervisadas."""
+    notas = _json_archivo(RECEP_NOTAS, {})
+    sup = supervisadas_guardadas()
+    sup_picks = {r["picking"] for r in sup}
+    picks = leer("stock.picking", "search_read",
+                 [["picking_type_code", "=", "incoming"], ["state", "=", "assigned"], ["origin", "=like", "P%"]],
+                 fields=["name", "partner_id", "origin", "scheduled_date"], order="scheduled_date asc")
+    ocs = sorted({p["origin"] for p in picks if p.get("origin")})
+    pos = leer("purchase.order", "search_read", [["name", "in", ocs]],
+               fields=["name", "partner_id", "date_order", "amount_total", "receipt_status"]) if ocs else []
+    po_por = {o["name"]: o for o in pos}
+    lineas = leer("purchase.order.line", "search_read",
+                  [["order_id", "in", [o["id"] for o in pos]], ["display_type", "=", False]],
+                  fields=["order_id", "product_qty", "qty_received", "price_unit"]) if pos else []
+    hechas = leer("stock.picking", "search_read",
+                  [["picking_type_code", "=", "incoming"], ["state", "=", "done"], ["origin", "in", ocs]],
+                  fields=["origin", "date_done"]) if ocs else []
+    filas = []
+    for p in picks:
+        if p["name"] in sup_picks:
+            continue
+        oc = p.get("origin")
+        o = po_por.get(oc)
+        if not o:
+            continue
+        ls = [l for l in lineas if l["order_id"][0] == o["id"]]
+        pedido = sum(l["product_qty"] for l in ls)
+        recibido = sum(l["qty_received"] for l in ls)
+        h = [x["date_done"] for x in hechas if x["origin"] == oc and x.get("date_done")]
+        ultima = max(h) if h else None
+        alertas = []
+        if any(not l["price_unit"] for l in ls):
+            alertas.append("Líneas con precio $0.00 en la orden.")
+        d_ped = _dias_desde(o.get("date_order"))
+        if pedido > 0 and recibido == 0 and d_ped is not None and d_ped >= 7:
+            alertas.append("Sin recibir nada; la orden tiene %d días." % d_ped)
+        d_ult = _dias_desde(ultima) if ultima else None
+        if d_ult is not None and d_ult >= 30 and recibido < pedido:
+            alertas.append("Sin recepciones hace %d días; faltan %s piezas." % (d_ult, _num(pedido - recibido)))
+        extra = notas.get(oc) or {}
+        alertas += extra.get("alertas") or []
+        filas.append({
+            "picking": p["name"], "oc": oc,
+            "proveedor": (o.get("partner_id") or [0, ""])[1],
+            "fecha_oc": (o.get("date_order") or "")[:10],
+            "total": o.get("amount_total") or 0,
+            "estado_oc": o.get("receipt_status") or "",
+            "pedido": _num(pedido), "recibido": _num(recibido), "falta": _num(pedido - recibido),
+            "recepciones_hechas": len(h), "ultima_recepcion": (ultima or "")[:10],
+            "alertas": alertas, "slack": extra.get("slack") or [],
+        })
+    filas.sort(key=lambda r: (0 if r["alertas"] else 1, r["fecha_oc"]))
+    return {"ok": True, "pendientes": filas, "supervisadas": sup,
+            "hora": datetime.now().strftime("%Y-%m-%d %H:%M")}
+
+
+def _guardar_supervisadas(propias):
+    os.makedirs(RECEP_DIR, exist_ok=True)
+    with open(RECEP_SUP, "w", encoding="utf-8") as f:
+        json.dump(propias, f, ensure_ascii=False, indent=2)
+
+
+def supervisar_recepcion(datos):
+    picking = (datos.get("picking") or "").strip()
+    if not picking:
+        return {"ok": False, "error": "Falta la recepción."}
+    p = leer("stock.picking", "search_read", [["name", "=", picking]],
+             fields=["name", "partner_id", "origin", "state", "date_done", "scheduled_date"], limit=1)
+    if not p:
+        return {"ok": False, "error": "Odoo no tiene la recepción " + picking + "."}
+    p = p[0]
+    oc = p.get("origin") or ""
+    ls = leer("purchase.order.line", "search_read", [["order_id.name", "=", oc]],
+              fields=["product_qty", "qty_received"]) if oc else []
+    mov = leer("stock.move", "search_read", [["picking_id", "=", p["id"]]], fields=["quantity"])
+    nota = (datos.get("nota") or "").strip()
+    registro = {
+        "picking": picking, "oc": oc, "proveedor": (p.get("partner_id") or [0, ""])[1],
+        "fecha": (p.get("date_done") or p.get("scheduled_date") or "")[:10],
+        "estado_odoo": p.get("state"),
+        "pedido": _num(sum(l["product_qty"] for l in ls)),
+        "recibido": _num(sum(l["qty_received"] for l in ls)),
+        "piezas_esta_recepcion": _num(sum(m["quantity"] for m in mov)),
+        "merma": (datos.get("merma") or "Sin merma").strip(),
+        "incidencias": (datos.get("incidencias") or "Ninguna").strip(),
+        "nota": nota,
+        "supervisada_el": datetime.now().strftime("%Y-%m-%d %H:%M"),
+    }
+    propias = _json_archivo(RECEP_SUP, {})
+    lista = [r for r in (propias.get("supervisadas") or []) if r.get("picking") != picking]
+    lista.append(registro)
+    propias["supervisadas"] = lista
+    propias["quitadas"] = [k for k in (propias.get("quitadas") or []) if k != picking]
+    _guardar_supervisadas(propias)
+    return {"ok": True, "registro": registro}
+
+
+def quitar_supervisada(datos):
+    picking = (datos.get("picking") or "").strip()
+    propias = _json_archivo(RECEP_SUP, {})
+    propias["supervisadas"] = [r for r in (propias.get("supervisadas") or []) if r.get("picking") != picking]
+    quitadas = set(propias.get("quitadas") or [])
+    quitadas.add(picking)
+    propias["quitadas"] = sorted(quitadas)
+    _guardar_supervisadas(propias)
+    return {"ok": True}
+
+
 class Manejador(SimpleHTTPRequestHandler):
     extensions_map = dict(SimpleHTTPRequestHandler.extensions_map,
                           **{".webmanifest": "application/manifest+json",
@@ -1761,6 +1915,13 @@ class Manejador(SimpleHTTPRequestHandler):
             except Exception as e:
                 return self._json({"ok": False,
                                    "error": "Odoo no contestó bien: " + str(e)[:160]})
+        # Recepciones pendientes de validar y supervisadas (10/12/2026)
+        if ruta.path == "/api/recepciones":
+            try:
+                return self._json(consultar_recepciones())
+            except Exception as e:
+                return self._json({"ok": False,
+                                   "error": "Odoo no contestó bien: " + str(e)[:160]})
         # Un color de piso completo, en metros (3/12/2026): /api/piso?familia=VIN-JAZCHO140
         if ruta.path == "/api/piso":
             fam = (parse_qs(ruta.query).get("familia") or [""])[0]
@@ -1776,6 +1937,19 @@ class Manejador(SimpleHTTPRequestHandler):
         self.cookie_nueva = False
         if not self._autorizado(ruta):
             return self._pedir_codigo()
+        # Marcar o quitar una recepción como supervisada (10/12/2026). Odoo solo se consulta.
+        if ruta.path in ("/api/recepciones/supervisar", "/api/recepciones/quitar"):
+            try:
+                largo = int(self.headers.get("Content-Length") or 0)
+                datos = json.loads(self.rfile.read(largo).decode("utf-8")) if largo else {}
+            except Exception:
+                datos = {}
+            try:
+                if ruta.path.endswith("/supervisar"):
+                    return self._json(supervisar_recepcion(datos))
+                return self._json(quitar_supervisada(datos))
+            except Exception as e:
+                return self._json({"ok": False, "error": "No pude guardarlo: " + str(e)[:160]})
         # Aviso de duplicado: el celular manda sus SKU y se le dice si hoy ya hay una auditoria con ellos.
         if ruta.path == "/api/duplicado":
             try:

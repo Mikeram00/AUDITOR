@@ -12,41 +12,249 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;900&display=swap" rel="stylesheet">
 <style>
-  :root{ --negro:#000; --blanco:#fff; --gris:rgba(0,0,0,.55); --linea:rgba(0,0,0,.2); }
+  :root{ --negro:#000; --blanco:#fff; --gris:rgba(0,0,0,.55); --linea:rgba(0,0,0,.18); --alice:#eaf0f5; --rojo:#b3261e; }
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:"Montserrat","Helvetica Neue",Helvetica,Arial,sans-serif;background:var(--blanco);color:var(--negro);
        padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-  .wrap{max-width:900px;margin:0 auto;padding:24px 24px 48px}
-  a.menu{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
-         color:var(--negro);text-decoration:none;border:1px solid var(--negro);border-radius:999px;padding:8px 14px}
-  a.menu:hover{background:var(--negro);color:var(--blanco)}
-  .kicker{margin-top:28px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gris)}
+  .wrap{max-width:980px;margin:0 auto;padding:22px 20px 60px}
+  .barra{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .pildora{display:inline-block;font:inherit;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+         color:var(--negro);background:var(--blanco);text-decoration:none;border:1px solid var(--negro);border-radius:999px;padding:8px 14px;cursor:pointer}
+  .pildora:hover{background:var(--negro);color:var(--blanco)}
+  .pildora.solida{background:var(--negro);color:var(--blanco)}
+  .pildora.solida:hover{background:var(--blanco);color:var(--negro)}
+  .pildora.chica{padding:6px 11px;font-size:10px}
+  .espacio{flex:1}
+  .kicker{margin-top:26px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gris)}
   h1{font-size:clamp(28px,5vw,42px);font-weight:900;letter-spacing:-.02em;margin-top:6px}
-  .sello{display:inline-block;margin-top:12px;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
-         border:1px solid var(--negro);border-radius:999px;padding:5px 11px}
-  .caja{margin-top:28px;border:1px solid var(--linea);border-radius:18px;padding:22px}
-  .caja h2{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px}
-  .caja p,.caja li{font-size:13px;line-height:1.55;color:var(--gris)}
-  .caja ul{margin-left:18px}
+  .meta{margin-top:8px;font-size:12px;color:var(--gris);font-weight:600}
+  .tabs{display:flex;gap:8px;margin-top:24px;border-bottom:1px solid var(--linea);padding-bottom:0}
+  .tab{font:inherit;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:none;border:none;
+       padding:12px 14px;cursor:pointer;color:var(--gris);border-bottom:3px solid transparent;margin-bottom:-1px}
+  .tab.on{color:var(--negro);border-bottom-color:var(--negro)}
+  .tab .n{display:inline-block;min-width:22px;text-align:center;margin-left:6px;padding:2px 7px;border-radius:999px;background:var(--negro);color:var(--blanco);font-size:10px}
+  .filtros{margin-top:16px;display:flex;gap:8px;flex-wrap:wrap}
+  .tarjeta{margin-top:14px;border:1px solid var(--linea);border-radius:16px;padding:16px 18px}
+  .tarjeta.alerta{border-color:var(--rojo);border-width:1.5px}
+  .fila1{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  .oc{font-size:17px;font-weight:900;letter-spacing:-.01em}
+  .prov{font-size:13px;font-weight:700}
+  .pick{font-size:11px;font-weight:600;color:var(--gris)}
+  .cifras{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;font-size:12px}
+  .cifras b{display:block;font-size:15px}
+  .cifras span{color:var(--gris);font-weight:600}
+  .barraprog{height:6px;border-radius:99px;background:var(--alice);margin-top:12px;overflow:hidden}
+  .barraprog i{display:block;height:100%;background:var(--negro)}
+  .avisos{margin-top:12px;display:grid;gap:6px}
+  .aviso{font-size:12px;line-height:1.45;color:var(--rojo);font-weight:600;padding-left:14px;position:relative}
+  .aviso:before{content:"";position:absolute;left:0;top:6px;width:6px;height:6px;border-radius:50%;background:var(--rojo)}
+  .enlaces{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+  .enlaces a{font-size:11px;font-weight:700;color:var(--negro);text-decoration:underline}
+  .acciones{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+  .nota{margin-top:10px;font-size:12px;line-height:1.5;color:var(--gris)}
+  .ok{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:var(--alice);border-radius:999px;padding:4px 10px}
+  .vacio{margin-top:30px;text-align:center;font-size:13px;color:var(--gris);font-weight:600}
+  .error{margin-top:20px;border:1.5px solid var(--rojo);border-radius:12px;padding:14px;font-size:13px;color:var(--rojo);font-weight:600}
+  .resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:20px}
+  .res{border:1px solid var(--linea);border-radius:14px;padding:12px 14px}
+  .res b{display:block;font-size:24px;font-weight:900}
+  .res span{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--gris)}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <a class="menu" href="/">‹ Menú</a>
+  <div class="barra">
+    <a class="pildora" href="/">‹ Menú</a>
+    <span class="espacio"></span>
+    <button class="pildora" id="bRefrescar">Actualizar</button>
+  </div>
   <div class="kicker">Control Interno</div>
   <h1>Recepciones</h1>
-  <span class="sello">Odoo solo lectura</span>
+  <div class="meta" id="meta">Odoo solo lectura · cargando…</div>
 
-  <div class="caja">
-    <h2>En construcción</h2>
-    <p>Aquí se va a capturar cada llegada de proveedor. La primera versión será la plantilla de pisos:</p>
-    <ul>
-      <li>Datos de la llegada: proveedor, fecha de entrega, fecha de entrada, OC interna, OC de Odoo y SKU.</li>
-      <li>Rollos y orden de corte por metros, con totales que se suman solos.</li>
-      <li>Revisión contra la orden de compra y lo recibido en Odoo, más existencias, venta por mes y meses de stock.</li>
-      <li>Se guarda en dos bases, el Google Sheets y los registros propios, y se comparan entre sí.</li>
-    </ul>
+  <div class="resumen" id="resumen"></div>
+
+  <div class="tabs">
+    <button class="tab on" id="tPend" data-t="pend">Pendientes<span class="n" id="nPend">0</span></button>
+    <button class="tab" id="tSup" data-t="sup">Supervisadas<span class="n" id="nSup">0</span></button>
   </div>
+
+  <div class="filtros" id="filtros">
+    <button class="pildora chica solida" data-f="todas">Todas</button>
+    <button class="pildora chica" data-f="alertas">Con alertas</button>
+    <button class="pildora chica" data-f="sinrecibir">Sin recibir</button>
+    <button class="pildora chica" data-f="parciales">Parciales</button>
+  </div>
+
+  <div id="lista"></div>
 </div>
+
+<script>
+(function(){
+  var datos = null, pestana = 'pend', filtro = 'todas';
+  var $ = function(id){ return document.getElementById(id); };
+
+  function el(tag, cls, texto){
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (texto !== undefined && texto !== null) e.textContent = texto;
+    return e;
+  }
+  function fmt(n){ return Number(n).toLocaleString('es-MX'); }
+  function dinero(n){ return '$' + Number(n).toLocaleString('es-MX', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+
+  function cifra(etq, val){
+    var d = el('div'); d.appendChild(el('b', '', val)); d.appendChild(el('span', '', etq)); return d;
+  }
+  function enlaces(lista){
+    if (!lista || !lista.length) return null;
+    var c = el('div', 'enlaces');
+    lista.forEach(function(x){
+      var a = el('a', '', x.texto + ' ↗'); a.href = x.url; a.target = '_blank'; a.rel = 'noopener'; c.appendChild(a);
+    });
+    return c;
+  }
+
+  function tarjetaPendiente(r){
+    var t = el('div', 'tarjeta' + (r.alertas.length ? ' alerta' : ''));
+    var f = el('div', 'fila1');
+    f.appendChild(el('span', 'oc', r.oc));
+    f.appendChild(el('span', 'prov', r.proveedor));
+    f.appendChild(el('span', 'pick', r.picking + ' · orden del ' + r.fecha_oc));
+    t.appendChild(f);
+    var c = el('div', 'cifras');
+    c.appendChild(cifra('Pedido', fmt(r.pedido)));
+    c.appendChild(cifra('Recibido', fmt(r.recibido)));
+    c.appendChild(cifra('Falta', fmt(r.falta)));
+    c.appendChild(cifra('Recepciones hechas', String(r.recepciones_hechas)));
+    c.appendChild(cifra('Última', r.ultima_recepcion || '—'));
+    c.appendChild(cifra('Total OC', dinero(r.total)));
+    t.appendChild(c);
+    var bp = el('div', 'barraprog'), i = el('i');
+    i.style.width = (r.pedido > 0 ? Math.min(100, Math.round(r.recibido * 100 / r.pedido)) : 0) + '%';
+    bp.appendChild(i); t.appendChild(bp);
+    if (r.alertas.length){
+      var av = el('div', 'avisos');
+      r.alertas.forEach(function(a){ av.appendChild(el('div', 'aviso', a)); });
+      t.appendChild(av);
+    }
+    var en = enlaces(r.slack); if (en) t.appendChild(en);
+    var ac = el('div', 'acciones');
+    var b = el('button', 'pildora chica solida', 'Marcar como supervisada');
+    b.onclick = function(){ supervisar(r); };
+    ac.appendChild(b); t.appendChild(ac);
+    return t;
+  }
+
+  function tarjetaSupervisada(r){
+    var t = el('div', 'tarjeta');
+    var f = el('div', 'fila1');
+    f.appendChild(el('span', 'oc', r.oc || r.picking));
+    f.appendChild(el('span', 'prov', r.proveedor));
+    f.appendChild(el('span', 'pick', r.picking + ' · ' + (r.fecha || '')));
+    f.appendChild(el('span', 'ok', 'Supervisada'));
+    t.appendChild(f);
+    var c = el('div', 'cifras');
+    c.appendChild(cifra('Pedido', fmt(r.pedido)));
+    c.appendChild(cifra('Recibido', fmt(r.recibido)));
+    c.appendChild(cifra('Esta recepción', fmt(r.piezas_esta_recepcion)));
+    c.appendChild(cifra('Merma', r.merma || 'Sin merma'));
+    c.appendChild(cifra('Incidencias', r.incidencias || 'Ninguna'));
+    t.appendChild(c);
+    if (r.nota) t.appendChild(el('div', 'nota', r.nota));
+    var en = enlaces(r.enlaces); if (en) t.appendChild(en);
+    t.appendChild(el('div', 'nota', 'Supervisada el ' + (r.supervisada_el || '')));
+    var ac = el('div', 'acciones');
+    var b = el('button', 'pildora chica', 'Devolver a pendientes');
+    b.onclick = function(){ quitar(r); };
+    ac.appendChild(b); t.appendChild(ac);
+    return t;
+  }
+
+  function pasa(r){
+    if (filtro === 'alertas') return r.alertas.length > 0;
+    if (filtro === 'sinrecibir') return r.recibido === 0;
+    if (filtro === 'parciales') return r.recibido > 0;
+    return true;
+  }
+
+  function pintar(){
+    var l = $('lista'); l.textContent = '';
+    if (!datos) return;
+    $('nPend').textContent = datos.pendientes.length;
+    $('nSup').textContent = datos.supervisadas.length;
+    $('filtros').style.display = pestana === 'pend' ? 'flex' : 'none';
+    var rs = $('resumen'); rs.textContent = '';
+    [['Pendientes', datos.pendientes.length],
+     ['Con alertas', datos.pendientes.filter(function(r){return r.alertas.length;}).length],
+     ['Sin recibir', datos.pendientes.filter(function(r){return r.recibido === 0;}).length],
+     ['Supervisadas', datos.supervisadas.length]].forEach(function(x){
+      var d = el('div', 'res'); d.appendChild(el('b', '', String(x[1]))); d.appendChild(el('span', '', x[0])); rs.appendChild(d);
+    });
+    if (pestana === 'pend'){
+      var v = datos.pendientes.filter(pasa);
+      if (!v.length) l.appendChild(el('div', 'vacio', 'No hay recepciones con este filtro.'));
+      v.forEach(function(r){ l.appendChild(tarjetaPendiente(r)); });
+    } else {
+      if (!datos.supervisadas.length) l.appendChild(el('div', 'vacio', 'Todavía no hay recepciones supervisadas.'));
+      datos.supervisadas.forEach(function(r){ l.appendChild(tarjetaSupervisada(r)); });
+    }
+  }
+
+  function cargar(){
+    $('meta').textContent = 'Odoo solo lectura · cargando…';
+    fetch('/api/recepciones', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){
+      if (!j.ok){ mostrarError(j.error || 'No pude cargar las recepciones.'); return; }
+      datos = j;
+      $('meta').textContent = 'Odoo solo lectura · actualizado ' + j.hora;
+      pintar();
+    }).catch(function(e){ mostrarError('No pude hablar con el servidor: ' + e); });
+  }
+  function mostrarError(m){
+    $('meta').textContent = 'Odoo solo lectura';
+    var l = $('lista'); l.textContent = ''; l.appendChild(el('div', 'error', m));
+  }
+  function post(url, cuerpo){
+    return fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(cuerpo)})
+      .then(function(r){ return r.json(); });
+  }
+  function supervisar(r){
+    var merma = prompt('Merma de ' + r.oc + ' (deja vacío si no hubo):', '');
+    if (merma === null) return;
+    var inc = prompt('Incidencias de ' + r.oc + ' (deja vacío si no hubo):', '');
+    if (inc === null) return;
+    var nota = prompt('Nota para el TOP (opcional):', '');
+    if (nota === null) return;
+    post('/api/recepciones/supervisar', {picking:r.picking, merma:merma, incidencias:inc, nota:nota}).then(function(j){
+      if (!j.ok){ alert(j.error || 'No se pudo guardar.'); return; }
+      cargar();
+    });
+  }
+  function quitar(r){
+    if (!confirm('¿Devolver ' + (r.oc || r.picking) + ' a pendientes?')) return;
+    post('/api/recepciones/quitar', {picking:r.picking}).then(function(j){
+      if (!j.ok){ alert(j.error || 'No se pudo quitar.'); return; }
+      cargar();
+    });
+  }
+
+  document.querySelectorAll('.tab').forEach(function(b){
+    b.onclick = function(){
+      pestana = b.getAttribute('data-t');
+      document.querySelectorAll('.tab').forEach(function(x){ x.classList.toggle('on', x === b); });
+      pintar();
+    };
+  });
+  document.querySelectorAll('#filtros [data-f]').forEach(function(b){
+    b.onclick = function(){
+      filtro = b.getAttribute('data-f');
+      document.querySelectorAll('#filtros [data-f]').forEach(function(x){ x.classList.toggle('solida', x === b); });
+      pintar();
+    };
+  });
+  $('bRefrescar').onclick = cargar;
+  cargar();
+})();
+</script>
 </body>
 </html>

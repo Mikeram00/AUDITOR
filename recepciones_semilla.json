@@ -1,0 +1,20 @@
+[
+  {
+    "picking": "WH/IN/01234",
+    "oc": "P00835",
+    "proveedor": "Sutsa Print",
+    "fecha": "2026-12-10",
+    "estado_odoo": "done",
+    "pedido": 381,
+    "recibido": 381,
+    "piezas_esta_recepcion": 381,
+    "merma": "Sin merma",
+    "incidencias": "Ninguna",
+    "nota": "PisoTex 1.40M Negro, 1,265 m en 5 presentaciones. Cuadra con la factura 6040282 (recibí completo, 09/12/26). La diferencia de $1.08 por pieza es embalaje.",
+    "enlaces": [
+      {"texto": "Factura 6040282 en Slack", "url": "https://cerocero-espacio.slack.com/archives/C0BMU8JS8D7/p1796857418425959"},
+      {"texto": "Aviso de llegada", "url": "https://cerocero-espacio.slack.com/archives/C0BMU8JS8D7/p1796918503050679"}
+    ],
+    "supervisada_el": "2026-12-10 11:30"
+  }
+]

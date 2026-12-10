@@ -1,0 +1,42 @@
+{
+  "P00741": {
+    "alertas": [
+      "Es la orden más grande (unos $3.2 millones) y lleva 8 recepciones validadas desde el 16 de octubre.",
+      "El aviso de Slack del 5 de diciembre trae la línea de Negro 4mm con texto revuelto (\"200 Unidades 1380 Unidades 1580 unidades\")."
+    ],
+    "slack": [
+      {"texto": "Aviso 5 dic, WH/IN/01199", "url": "https://cerocero-espacio.slack.com/archives/C0BPZ8SDFFF/p1796501012205299"},
+      {"texto": "Aviso 30 nov, WH/IN/01179", "url": "https://cerocero-espacio.slack.com/archives/C0BPZ8SDFFF/p1796081662224109"}
+    ]
+  },
+  "P00783": {
+    "alertas": [
+      "Foamy 4mm Negro y Morado aparecen con 0 recibido, pero en Slack llegaron dentro de avisos de la P00741. Posible recepción cargada a la orden equivocada (por confirmar)."
+    ],
+    "slack": [
+      {"texto": "Aviso 5 dic, WH/IN/01200 (esta OC)", "url": "https://cerocero-espacio.slack.com/archives/C0BPZ8SDFFF/p1796501084162879"},
+      {"texto": "Aviso 5 dic, WH/IN/01199 (P00741, trae Negro y Morado 4mm)", "url": "https://cerocero-espacio.slack.com/archives/C0BPZ8SDFFF/p1796501012205299"}
+    ]
+  },
+  "P00796": {
+    "alertas": [
+      "Foamy 4mm Rosa, Negro y Morado aparecen con 0 recibido, pero en Slack llegaron dentro de avisos de la P00741. Posible recepción cargada a la orden equivocada (por confirmar)."
+    ],
+    "slack": [
+      {"texto": "Aviso 5 dic, WH/IN/01201 (esta OC)", "url": "https://cerocero-espacio.slack.com/archives/C0BPZ8SDFFF/p1796501349635579"},
+      {"texto": "Aviso 5 dic, WH/IN/01199 (P00741)", "url": "https://cerocero-espacio.slack.com/archives/C0BPZ8SDFFF/p1796501012205299"}
+    ]
+  },
+  "P00833": {
+    "alertas": [
+      "Orden de unos $949 mil sin ningún aviso ni factura en Slack."
+    ],
+    "slack": []
+  },
+  "P00830": {
+    "alertas": [
+      "Sin ningún aviso ni factura en Slack."
+    ],
+    "slack": []
+  }
+}

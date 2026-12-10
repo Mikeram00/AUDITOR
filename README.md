@@ -10,6 +10,12 @@ La dirección raíz `/` ahora abre un menú con dos tarjetas (`inicio.html`):
 - **Auditorías** (`/auditorias`): el AUDITOR de siempre; sigue eligiendo celular o computadora según el aparato (`/movil` y `/pc` siguen funcionando).
 - **Recepciones** (`/recepciones`, `recepciones.html`): sección nueva para capturar las llegadas de proveedor. Por ahora es solo la pantalla base; la primera versión será la plantilla de pisos, con dos bases (Google Sheets y registros propios) que se comparan entre sí. Odoo solo lectura.
 
+**Recepciones, pestañas Pendientes y Supervisadas** (`recepciones.html`, `/api/recepciones`):
+
+- **Pendientes**: recepciones de órdenes de compra en estado "Lista" en Odoo (solo lectura, en vivo). Cada una muestra pedido, recibido, falta, recepciones hechas, última recepción y total de la OC. Se marcan en rojo con alertas calculadas (precio $0.00, orden de 7 días o más sin recibir nada, 30 días o más sin recepciones) y las notas manuales de `recepciones_notas.json` (con enlaces a Slack). Filtros: todas, con alertas, sin recibir, parciales.
+- **Supervisadas**: las que Miguel revisó y están correctas. El botón "Marcar como supervisada" pide merma, incidencias y una nota para el TOP, guarda una foto de la recepción en `REGISTROS/RECEPCIONES/supervisadas.json` y la saca de Pendientes; "Devolver a pendientes" la regresa. `recepciones_semilla.json` trae las ya revisadas de arranque (WH/IN/01234, Sutsa, P00835).
+- Pendiente: segunda base en Google Sheets y comparación entre las dos (se pide permiso antes de escribir en el Sheets). En Render los registros propios se pierden al reiniciar mientras no haya disco persistente o el Sheets.
+
 Las dos pantallas del AUDITOR traen un botón "Menú" para volver (casita en el celular, "‹ Menú" en la computadora).
 
 ## Qué hace
