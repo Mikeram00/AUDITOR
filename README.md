@@ -3,6 +3,15 @@
 Herramienta interna de Control Interno (CeroCero / MUUK FITNESS) para auditar
 existencias contra Odoo.
 
+## Menú principal y secciones (10/12/2026)
+
+La dirección raíz `/` ahora abre un menú con dos tarjetas (`inicio.html`):
+
+- **Auditorías** (`/auditorias`): el AUDITOR de siempre; sigue eligiendo celular o computadora según el aparato (`/movil` y `/pc` siguen funcionando).
+- **Recepciones** (`/recepciones`, `recepciones.html`): sección nueva para capturar las llegadas de proveedor. Por ahora es solo la pantalla base; la primera versión será la plantilla de pisos, con dos bases (Google Sheets y registros propios) que se comparan entre sí. Odoo solo lectura.
+
+Las dos pantallas del AUDITOR traen un botón "Menú" para volver (casita en el celular, "‹ Menú" en la computadora).
+
 ## Qué hace
 
 Eliges el tipo de auditoría, escribes el SKU y Odoo te regresa, en ese momento:
