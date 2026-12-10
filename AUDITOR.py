@@ -1156,6 +1156,10 @@ def responsiva_pdf(registro, todo=False):
 
     folio = folio_responsiva(registro)
     filas = filas_responsiva(registro, todo)
+    if not filas:
+        # Auditoria sin diferencias: en vez de un texto, se listan los SKU contados con sus 0 diferencias
+        # (pedido de Miguel, 10/12/2026).
+        filas = filas_responsiva(registro, True)
     fecha_larga = registro.get("fecha_corta") or registro.get("fecha") or ""
     todas = registro.get("renglones") or []
     con_dif = [f for f in filas_responsiva(registro, True) if f["dif"] != 0]
